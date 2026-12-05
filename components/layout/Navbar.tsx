@@ -49,11 +49,12 @@ export function Navbar({ onReset, isPremiumMode = false, embedded = false }: Nav
                     : undefined
             }
         >
-            {/* 吸顶背景层：向上延伸覆盖状态栏安全区，向下多铺 8px 盖住与标签栏的接缝，避免滚动时透出内容 */}
+            {/* 吸顶背景层：从状态栏下沿开始，向下多铺 8px 盖住与标签栏的接缝，避免滚动时透出内容。
+                状态栏区域由 .pwa-status-bar 单独绘制，切换主题时才能可靠重绘 */}
             {!embedded && (
                 <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0 -bottom-2 top-[calc(-1*env(safe-area-inset-top))] bg-gradient-to-b from-[var(--navbar-bg-from)] to-[var(--navbar-bg-to)]"
+                    className="pointer-events-none absolute inset-x-0 -bottom-2 top-0 bg-gradient-to-b from-[var(--navbar-bg-from)] to-[var(--navbar-bg-to)]"
                 />
             )}
             <div className="relative max-w-7xl mx-auto px-4">

@@ -148,6 +148,8 @@ export default async function RootLayout({
         className="antialiased"
         suppressHydrationWarning
       >
+        {/* PWA 状态栏背景层：由独立固定元素绘制状态栏区域，切换主题时能可靠重绘 */}
+        <div className="pwa-status-bar" aria-hidden="true" />
         <SiteIconProvider iconSrc={siteIconSrc}>
           <ThemeProvider>
             <RuntimeFeaturesProvider initialFeatures={runtimeFeatures}>

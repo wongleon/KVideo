@@ -51,6 +51,30 @@
     --foreground: #1d1d1f;
 }
 
+/* PWA（iOS 主屏 Web App）状态栏背景层。
+   iOS 的状态栏区域由 WebKit 单独合成，切换主题时根元素 / 页面渐变层不一定会重绘，
+   表现为状态栏残留旧配色。这里用一个独立的固定纯色层专门绘制该区域：
+   背景色变化会直接触发重绘；iOS 26 起的 Safari / 主屏应用也会采样视口顶部的
+   固定元素背景色作为状态栏颜色。仅在添加到主屏（standalone）时显示。 */
+.pwa-status-bar {
+    display: none;
+}
+
+@media (display-mode: standalone) {
+    .pwa-status-bar {
+        display: block;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: env(safe-area-inset-top);
+        background-color: var(--theme-color);
+        /* 仅覆盖状态栏安全区：低于吸顶顶栏与侧边抽屉（2000），不会遮挡它们的可见内容 */
+        z-index: 1000;
+        pointer-events: none;
+    }
+}
+
 /* html 也铺满主题背景，iOS 主屏 PWA 的状态栏区域会透出这层颜色 */
 html {
     background-color: var(--bg-color);

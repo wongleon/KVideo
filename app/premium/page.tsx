@@ -48,9 +48,10 @@ function PremiumHomePage() {
                 className="relative sticky top-[env(safe-area-inset-top)] z-[2000] pt-2 pb-2"
                 style={{ transform: 'none', backfaceVisibility: 'visible' }}
             >
+                {/* 状态栏区域由 .pwa-status-bar 单独绘制，切换主题时才能可靠重绘 */}
                 <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0 bottom-0 top-[calc(-1*env(safe-area-inset-top))] bg-gradient-to-b from-[var(--navbar-bg-from)] to-[var(--navbar-bg-to)]"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 top-0 bg-gradient-to-b from-[var(--navbar-bg-from)] to-[var(--navbar-bg-to)]"
                 />
                 <Navbar onReset={handleReset} isPremiumMode={true} embedded />
                 {!hasSearched && (

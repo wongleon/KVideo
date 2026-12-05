@@ -52,9 +52,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         );
       }
 
-      // iOS 主屏 Web App 的状态栏由 WebKit 单独合成，切换根元素背景后不会立即重绘，
+      // 旧版 iOS 的兜底：状态栏由 WebKit 单独合成，切换根元素背景后不会立即重绘，
       // 表现为「要切换页面或滚动一下状态栏才变色」。
-      // 这里直接给根元素写内联背景，并做一次 1px 的微滚动，强制重建该区域。
+      // 这里给根元素写内联背景，并做一次 1px 的微滚动，强制重建该区域；
+      // 真正负责绘制状态栏的是 layout.tsx 中的 .pwa-status-bar 固定层。
       const isStandalone =
         (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
         window.matchMedia('(display-mode: standalone)').matches;
@@ -68,6 +69,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           .trim();
         if (themedBackground) {
           root.style.backgroundColor = themedBackground;
+
+          // 状态栏背景层同步写入内联色值：内联样式变化会强制 WebKit 重新绘制该区域，
+          // 避免状态栏停留在切换前的旧配色
+          const statusBarFill = document.querySelector<HTMLElement>('.pwa-status-bar');
+          if (statusBarFill) {
+            statusBarFill.style.backgroundColor = themedBackground;
+          }
         }
 
         const scrollY = window.scrollY;
