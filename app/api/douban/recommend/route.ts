@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 
 export const runtime = 'edge';
 
-/** 单次上游请求超时：豆瓣在部分边缘节点会挂起数十秒，缩短超时后重试，避免整页长时间等待 */
-const UPSTREAM_TIMEOUT_MS = 4000;
+/** 单次上游请求超时：境外边缘节点到豆瓣的跨境链路慢，缩短超时避免首屏长时间转圈 */
+const UPSTREAM_TIMEOUT_MS = 3000;
 /** 上游最多尝试次数（含首次） */
 const MAX_ATTEMPTS = 2;
 /** 两次尝试之间的间隔 */
@@ -54,6 +54,32 @@ async function fetchUpstream(url: string, referer = 'https://movie.douban.com/')
   throw lastError;
 }
 
+/**
+ * 取 Cloudflare 边缘缓存。
+ * Pages Functions 生成的响应不会自动进入边缘缓存（Cache-Control 只影响浏览器），
+ * 必须显式读写 Cache API，否则每次首屏都要跨境回源豆瓣，海外节点很慢。
+ * 本地 Node 环境没有全局 caches，返回 null 时退化为不缓存。
+ */
+function getEdgeCache(): Cache | null {
+  try {
+    const cacheStorage = (globalThis as { caches?: { default?: Cache } }).caches;
+    return cacheStorage?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 把成功的响应写入边缘缓存；写入失败不影响本次返回，只会在下次请求时再回源一次 */
+async function putEdgeCache(cache: Cache | null, cacheKey: Request | null, response: Response): Promise<void> {
+  if (!cache || !cacheKey) return;
+
+  try {
+    await cache.put(cacheKey, response.clone());
+  } catch {
+    // 忽略缓存写入异常
+  }
+}
+
 interface RecentHotItem {
   id?: unknown;
   title?: unknown;
@@ -89,7 +115,9 @@ async function handleRecentHot(
   endpoint: string,
   searchParams: URLSearchParams,
   pageLimit: string,
-  pageStart: string
+  pageStart: string,
+  cache: Cache | null,
+  cacheKey: Request | null
 ) {
   const category = searchParams.get('category') || '热门';
   const type = searchParams.get('type') || '全部';
@@ -108,7 +136,7 @@ async function handleRecentHot(
     const subjects = items.map(mapRecentHotItem);
     const hasSubjects = subjects.length > 0;
 
-    return NextResponse.json(
+    const jsonResponse = NextResponse.json(
       {
         subjects,
         total: typeof data.total === 'number' ? data.total : subjects.length,
@@ -116,13 +144,20 @@ async function handleRecentHot(
       {
         headers: {
           // 与旧接口一致：空结果多为限流抖动，不缓存，避免持续显示「暂无内容」
+          // s-maxage 同时决定 Cache API 的边缘存储时长，30 分钟足够跟上榜单变化
           'Cache-Control': hasSubjects
-            ? 'public, max-age=300, s-maxage=86400, stale-while-revalidate=3600'
+            ? 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600'
             : 'no-store',
           'Netlify-Vary': 'query',
         },
       }
     );
+
+    if (hasSubjects) {
+      await putEdgeCache(cache, cacheKey, jsonResponse);
+    }
+
+    return jsonResponse;
   } catch (error) {
     console.error('Douban recent_hot error:', error);
     return NextResponse.json(
@@ -140,10 +175,27 @@ export async function GET(request: Request) {
   const pageLimit = searchParams.get('page_limit') || '20';
   const pageStart = searchParams.get('page_start') || '0';
 
+  const cache = getEdgeCache();
+  const cacheKey = cache ? new Request(request.url, { method: 'GET' }) : null;
+
+  // 命中边缘缓存直接返回：首屏和其他用户访问同一栏目时不再跨境回源豆瓣
+  if (cache && cacheKey) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        const headers = new Headers(cached.headers);
+        headers.set('X-Douban-Cache', 'hit');
+        return new Response(cached.body, { status: cached.status, headers });
+      }
+    } catch {
+      // 缓存读取失败时退化为直接回源
+    }
+  }
+
   // 首页固定栏目走新版接口；未带 endpoint 的动态标签请求继续走旧接口
   const endpoint = searchParams.get('endpoint');
   if (endpoint && RECENT_HOT_ENDPOINTS.has(endpoint)) {
-    return handleRecentHot(endpoint, searchParams, pageLimit, pageStart);
+    return handleRecentHot(endpoint, searchParams, pageLimit, pageStart, cache, cacheKey);
   }
 
   const tag = searchParams.get('tag') || '热门';
@@ -178,17 +230,23 @@ export async function GET(request: Request) {
       }));
     }
 
-    return NextResponse.json(data, {
+    const jsonResponse = NextResponse.json(data, {
       headers: {
         // 允许 CDN 与浏览器缓存以提升首屏速度；同时声明 query 参与缓存键，
         // 避免不同标签共用同一份缓存导致数据串位。
         // 空结果（多为豆瓣限流/抖动）不缓存，否则一次失败会让该标签持续显示「暂无内容」
         'Cache-Control': hasSubjects
-          ? 'public, max-age=300, s-maxage=86400, stale-while-revalidate=3600'
+          ? 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600'
           : 'no-store',
         'Netlify-Vary': 'query',
       },
     });
+
+    if (hasSubjects) {
+      await putEdgeCache(cache, cacheKey, jsonResponse);
+    }
+
+    return jsonResponse;
   } catch (error) {
     console.error('Douban API error:', error);
     // 503 + retryable：与「确实没有数据」区分开，前端据此保留分页状态并在稍后重试

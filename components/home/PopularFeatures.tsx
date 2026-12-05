@@ -301,8 +301,8 @@ interface DoubanFeedProps {
 
 /** 连续失败后的自动重试次数上限，超过后等待用户再次滚动触发 */
 const MAX_AUTO_RETRIES = 3;
-/** 自动重试的基础退避时间，按失败次数递增 */
-const RETRY_BASE_DELAY = 3000;
+/** 自动重试的基础退避时间，按失败次数递增；跨境回源较慢，缩短首轮等待避免长时间转圈 */
+const RETRY_BASE_DELAY = 1500;
 /** 失败后的短暂冷却：拦截观察器重建带来的立即重复请求，真正的重试交给退避定时器 */
 const RETRY_COOLDOWN = 1000;
 
