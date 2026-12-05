@@ -1,6 +1,6 @@
 /**
  * PopularFeatures - 首页豆瓣推荐区
- * 固定筛选：推荐（电影+剧集混合）、电影、国产剧、综艺、美剧
+ * 固定筛选：推荐（电影+剧集混合）、国产剧、电影、美剧、国漫、综艺、短剧
  */
 
 'use client';
@@ -20,21 +20,18 @@ interface DoubanMovie {
   url: string;
 }
 
-/** 豆瓣排序方式：recommend 综合热度、time 最新、rank 评分优先 */
-type DoubanSort = 'recommend' | 'time' | 'rank';
-
+/** 新版影视列表接口的查询参数：endpoint 区分电影/剧集，category + type 对应豆瓣分类 */
 interface DoubanQuery {
-  type: 'movie' | 'tv';
-  tag: string;
-  /** 缺省时按豆瓣默认的综合热度排序 */
-  sort?: DoubanSort;
+  endpoint: 'movie' | 'tv';
+  category: string;
+  type: string;
 }
 
 interface HomeFilter {
   id: string;
   label: string;
-  /** 数据来源：缺省为豆瓣推荐，short-drama / ai-comic / guoman 走量子资源的对应分类 */
-  source?: 'douban' | 'short-drama' | 'ai-comic' | 'guoman';
+  /** 数据来源：缺省为豆瓣新版列表接口，guoman 走量子资源的对应分类 */
+  source?: 'douban' | 'guoman';
   queries: DoubanQuery[];
 }
 
@@ -43,16 +40,15 @@ export const HOME_FILTERS: HomeFilter[] = [
   {
     id: 'recommend',
     label: '推荐',
-    // 电影侧按评分优先（热门池内的高分片），剧集侧按最新（剧集 rank 会穿透到经典老剧），
-    // 两路各自按评分排序后交错合并，兼顾高分内容与电影/剧集混排
+    // 电影与剧集两路各自按评分排序后交错合并，兼顾高分内容与电影/剧集混排
     queries: [
-      { type: 'movie', tag: '热门', sort: 'rank' },
-      { type: 'tv', tag: '热门', sort: 'time' },
+      { endpoint: 'movie', category: '热门', type: '全部' },
+      { endpoint: 'tv', category: 'tv', type: 'tv' },
     ],
   },
-  { id: 'tv', label: '国产剧', queries: [{ type: 'tv', tag: '国产剧', sort: 'time' }] },
-  { id: 'movie', label: '电影', queries: [{ type: 'movie', tag: '最新' }] },
-  { id: 'us-tv', label: '美剧', queries: [{ type: 'tv', tag: '美剧', sort: 'time' }] },
+  { id: 'tv', label: '国产剧', queries: [{ endpoint: 'tv', category: 'tv', type: 'tv_domestic' }] },
+  { id: 'movie', label: '电影', queries: [{ endpoint: 'movie', category: '热门', type: '全部' }] },
+  { id: 'us-tv', label: '美剧', queries: [{ endpoint: 'tv', category: 'tv', type: 'tv_american' }] },
   {
     id: 'guoman',
     label: '国漫',
@@ -60,20 +56,11 @@ export const HOME_FILTERS: HomeFilter[] = [
     // 国漫对应量子资源的「国产动漫」分类
     queries: [],
   },
-  { id: 'variety', label: '综艺', queries: [{ type: 'tv', tag: '综艺', sort: 'time' }] },
+  { id: 'variety', label: '综艺', queries: [{ endpoint: 'tv', category: 'show', type: 'show' }] },
   {
     id: 'short-drama',
     label: '短剧',
-    source: 'short-drama',
-    // 短剧不在豆瓣收录范围内，改由采集站「短剧」分类提供，见 /api/short-drama
-    queries: [],
-  },
-  {
-    id: 'ai-comic',
-    label: 'AI漫剧',
-    source: 'ai-comic',
-    // 量子资源把 AI 生成短剧单独放在「AI漫剧」分类，与真人短剧分开
-    queries: [],
+    queries: [{ endpoint: 'tv', category: 'tv', type: 'tv_short_drama' }],
   },
 ];
 
@@ -83,9 +70,9 @@ const PAGE_LIMIT = 20;
  * 豆瓣信息流首屏缓存。
  * 刷新阈值 / 保留期 / 持久化实现统一在 lib/utils/feed-cache 中维护，
  * 与短剧系（短剧 / AI漫剧 / 国漫）共用同一套策略，调整时需两路一起改。
- * version 2：缓存结构从 { movies } 改为 { data }，旧数据整体作废。
+ * version 3：数据源从旧版 search_subjects 换成新版影视列表接口，旧首屏缓存整体作废。
  */
-const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 2);
+const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 3);
 
 /**
  * 进行中的分页请求。
@@ -95,9 +82,9 @@ const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-pa
 const inFlightPages = new Map<string, Promise<DoubanPageResult>>();
 
 function getQueryKey(queries: DoubanQuery[]): string {
-  // sort 必须参与缓存键，否则同一标签不同排序会共用缓存导致内容串位
+  // 分类参数必须参与缓存键，否则不同栏目会共用缓存导致内容串位
   return queries
-    .map((query) => `${query.type}:${query.tag}:${query.sort ?? 'recommend'}`)
+    .map((query) => `${query.endpoint}:${query.category}:${query.type}`)
     .join('|');
 }
 
@@ -149,7 +136,7 @@ async function fetchDoubanPageInternal(
     queries.map(async (query) => {
       try {
         const response = await fetch(
-          `/api/douban/recommend?type=${query.type}&tag=${encodeURIComponent(query.tag)}&sort=${query.sort ?? 'recommend'}&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`
+          `/api/douban/recommend?endpoint=${query.endpoint}&category=${encodeURIComponent(query.category)}&type=${encodeURIComponent(query.type)}&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`
         );
         if (!response.ok) {
           return { subjects: [] as DoubanMovie[], failed: true, full: false };
@@ -486,12 +473,8 @@ export function PopularFeatures({ onSearch, selectedFilterId }: PopularFeaturesP
     }
   }, [onSearch]);
 
-  const shortDramaCategory =
-    activeFilter.source === 'short-drama' ||
-    activeFilter.source === 'ai-comic' ||
-    activeFilter.source === 'guoman'
-      ? activeFilter.source
-      : null;
+  // 仅国漫仍走量子资源分类，其余栏目统一使用豆瓣新版接口
+  const shortDramaCategory = activeFilter.source === 'guoman' ? 'guoman' : null;
 
   return (
     <div className="animate-fade-in">

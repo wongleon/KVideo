@@ -11,12 +11,17 @@ const RETRY_DELAY_MS = 400;
 /** 豆瓣支持的排序方式：recommend 综合热度、time 最新、rank 评分优先 */
 const ALLOWED_SORTS = new Set(['recommend', 'time', 'rank']);
 
+/** 新版影视列表接口支持的资源类型 */
+const RECENT_HOT_ENDPOINTS = new Set(['movie', 'tv']);
+/** 新版接口必须携带该 Referer，缺失会返回 400 */
+const RECENT_HOT_REFERER = 'https://movie.douban.com/tv/';
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** 请求豆瓣接口：网络异常与 5xx 视为暂时性失败，重试一次 */
-async function fetchUpstream(url: string): Promise<Response> {
+async function fetchUpstream(url: string, referer = 'https://movie.douban.com/'): Promise<Response> {
   let lastError: unknown = new Error('Douban API request failed');
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
@@ -24,7 +29,7 @@ async function fetchUpstream(url: string): Promise<Response> {
       const response = await fetch(url, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
-          'Referer': 'https://movie.douban.com/',
+          'Referer': referer,
         },
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
         // 保留边缘缓存：豆瓣对高频回源会限流甚至挂起，缓存命中时首屏才能稳定秒开。
@@ -49,11 +54,99 @@ async function fetchUpstream(url: string): Promise<Response> {
   throw lastError;
 }
 
+interface RecentHotItem {
+  id?: unknown;
+  title?: unknown;
+  pic?: { large?: unknown; normal?: unknown };
+  rating?: { value?: unknown };
+  episodes_info?: unknown;
+}
+
+/** 把新版接口条目转换成本地前端沿用的 { id, title, cover, rate, url } 结构 */
+function mapRecentHotItem(item: RecentHotItem) {
+  const id = typeof item.id === 'string' ? item.id : String(item.id ?? '');
+  const rawCover =
+    typeof item.pic?.large === 'string'
+      ? item.pic.large
+      : typeof item.pic?.normal === 'string'
+        ? item.pic.normal
+        : '';
+  const ratingValue = typeof item.rating?.value === 'number' ? item.rating.value : 0;
+
+  return {
+    id,
+    title: typeof item.title === 'string' ? item.title : '',
+    // v=3：与旧接口一致，走图片代理并沿用现有缓存键版本
+    cover: rawCover ? `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}` : '',
+    rate: ratingValue > 0 ? String(ratingValue) : '',
+    url: `https://movie.douban.com/subject/${id}/`,
+    episodes_info: typeof item.episodes_info === 'string' ? item.episodes_info : '',
+  };
+}
+
+/** 请求新版影视列表接口（新版豆瓣影视页在用，分类比旧接口的 tag 匹配准确） */
+async function handleRecentHot(
+  endpoint: string,
+  searchParams: URLSearchParams,
+  pageLimit: string,
+  pageStart: string
+) {
+  const category = searchParams.get('category') || '热门';
+  const type = searchParams.get('type') || '全部';
+
+  try {
+    const url = `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${endpoint}?start=${pageStart}&limit=${pageLimit}&category=${encodeURIComponent(category)}&type=${encodeURIComponent(type)}&include_short_drama=true`;
+
+    const response = await fetchUpstream(url, RECENT_HOT_REFERER);
+
+    if (!response.ok) {
+      throw new Error(`Douban recent_hot returned ${response.status}`);
+    }
+
+    const data = await response.json();
+    const items: RecentHotItem[] = Array.isArray(data.items) ? data.items : [];
+    const subjects = items.map(mapRecentHotItem);
+    const hasSubjects = subjects.length > 0;
+
+    return NextResponse.json(
+      {
+        subjects,
+        total: typeof data.total === 'number' ? data.total : subjects.length,
+      },
+      {
+        headers: {
+          // 与旧接口一致：空结果多为限流抖动，不缓存，避免持续显示「暂无内容」
+          'Cache-Control': hasSubjects
+            ? 'public, max-age=300, s-maxage=86400, stale-while-revalidate=3600'
+            : 'no-store',
+          'Netlify-Vary': 'query',
+        },
+      }
+    );
+  } catch (error) {
+    console.error('Douban recent_hot error:', error);
+    return NextResponse.json(
+      { subjects: [], error: 'Failed to fetch recommendations', retryable: true },
+      {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store', 'Retry-After': '5' },
+      }
+    );
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const tag = searchParams.get('tag') || '热门';
   const pageLimit = searchParams.get('page_limit') || '20';
   const pageStart = searchParams.get('page_start') || '0';
+
+  // 首页固定栏目走新版接口；未带 endpoint 的动态标签请求继续走旧接口
+  const endpoint = searchParams.get('endpoint');
+  if (endpoint && RECENT_HOT_ENDPOINTS.has(endpoint)) {
+    return handleRecentHot(endpoint, searchParams, pageLimit, pageStart);
+  }
+
+  const tag = searchParams.get('tag') || '热门';
   const type = searchParams.get('type') || 'movie'; // movie or tv
   // 白名单校验：豆瓣对无效 sort 会返回空数组，不能把任意值透传给上游
   const sortParam = searchParams.get('sort') || 'recommend';
