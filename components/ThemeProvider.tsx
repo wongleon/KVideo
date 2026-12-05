@@ -30,6 +30,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!mounted) return;
 
+    const isStandalone =
+      (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
+      window.matchMedia('(display-mode: standalone)').matches;
+
     const applyTheme = (newTheme?: 'light' | 'dark') => {
       const themeToApply = newTheme || (theme === 'system' 
         ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
@@ -56,10 +60,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       // 表现为「要切换页面或滚动一下状态栏才变色」。
       // 这里给根元素写内联背景，并做一次 1px 的微滚动，强制重建该区域；
       // 真正负责绘制状态栏的是 layout.tsx 中的 .pwa-status-bar 固定层。
-      const isStandalone =
-        (window.navigator as Navigator & { standalone?: boolean }).standalone === true ||
-        window.matchMedia('(display-mode: standalone)').matches;
-
       if (isStandalone) {
         const root = document.documentElement;
         // 读取切换后生效的主题色变量，与顶栏渐变起点保持一致
@@ -98,6 +98,14 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
       // Check if document is visible - skip transition if hidden
       if (document.hidden) {
+        applyTheme();
+        return;
+      }
+
+      // iOS 主屏 Web App：View Transition 会用旧快照覆盖整个视口（含状态栏区域），
+      // 快照移除后 WebKit 不一定重绘状态栏，表现为切换主题后要等切页状态栏才变色。
+      // 这里直接同步切换，保证状态栏即时更新。
+      if (isStandalone) {
         applyTheme();
         return;
       }

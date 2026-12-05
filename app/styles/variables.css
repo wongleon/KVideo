@@ -69,6 +69,8 @@
         right: 0;
         height: env(safe-area-inset-top);
         background-color: var(--theme-color);
+        /* 颜色过渡会持续逐帧重绘，避免 WebKit 缓存状态栏区域导致颜色滞后 */
+        transition: background-color 0.2s ease;
         /* 仅覆盖状态栏安全区：低于吸顶顶栏与侧边抽屉（2000），不会遮挡它们的可见内容 */
         z-index: 1000;
         pointer-events: none;

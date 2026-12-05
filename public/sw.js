@@ -14,8 +14,8 @@
  * - 其余 /api 请求：完全不接管，保证数据新鲜
  */
 
-// v3：升级缓存版本，让历史缓存中的豆瓣占位图（image not available）整体作废
-const CACHE_VERSION = 'v3';
+// v4：升级缓存版本，让已安装的 PWA 重新拉取包含状态栏主题层的外壳 HTML
+const CACHE_VERSION = 'v4';
 const SHELL_CACHE = `kvideo-shell-${CACHE_VERSION}`;
 const ASSET_CACHE = `kvideo-asset-${CACHE_VERSION}`;
 // RSC 缓存单独建库并独立版本：升级它不会影响已经缓存好的构建产物
