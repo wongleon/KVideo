@@ -138,7 +138,7 @@ async function fetchDoubanPageInternal(
     queries.map(async (query) => {
       try {
         const response = await fetch(
-          `/api/douban/recommend?endpoint=${query.endpoint}&category=${encodeURIComponent(query.category)}&type=${encodeURIComponent(query.type)}&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`
+          `/api/douban/recommend?v=2&endpoint=${query.endpoint}&category=${encodeURIComponent(query.category)}&type=${encodeURIComponent(query.type)}&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`
         );
         if (!response.ok) {
           return { subjects: [] as DoubanMovie[], failed: true, full: false };

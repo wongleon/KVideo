@@ -3,10 +3,10 @@ import { buildDoubanImageCandidates } from '@/lib/server/douban-image';
 
 export const runtime = 'edge';
 
-/** 单个镜像的超时：豆瓣会对境外出口限流挂起，超时后立即换镜像或失败，不让用户长时间白屏 */
-const PER_CANDIDATE_TIMEOUT_MS = 1500;
-/** 整张图的拉取总预算：超预算直接返回错误交给占位图，避免拖死整页 */
-const TOTAL_BUDGET_MS = 3000;
+/** 单个镜像的超时：豆瓣会对境外出口限流挂起，超时后换镜像；留足余量优先保证出图而不是快速失败 */
+const PER_CANDIDATE_TIMEOUT_MS = 2500;
+/** 整张图的拉取总预算：超过后交给占位图，避免无限拖住整页 */
+const TOTAL_BUDGET_MS = 5000;
 /**
  * 有效图片的最小体积。
  * 豆瓣在图片失效或被限流时会返回 200 的 "image not available" 占位图（约 3-6KB），

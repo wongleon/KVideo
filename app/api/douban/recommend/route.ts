@@ -164,9 +164,9 @@ async function handleRecentHot(
       {
         headers: {
           // 与旧接口一致：空结果多为限流抖动，不缓存，避免持续显示「暂无内容」
-          // s-maxage 同时决定 Cache API 的边缘存储时长，30 分钟足够跟上榜单变化
+          // s-maxage 同时决定 Cache API 的边缘存储时长，5 分钟可让发版后尽快换用新数据
           'Cache-Control': hasSubjects
-            ? 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600'
+            ? 'public, max-age=300, s-maxage=300, stale-while-revalidate=3600'
             : 'no-store',
           'Netlify-Vary': 'query',
         },
@@ -256,7 +256,7 @@ export async function GET(request: Request) {
         // 避免不同标签共用同一份缓存导致数据串位。
         // 空结果（多为豆瓣限流/抖动）不缓存，否则一次失败会让该标签持续显示「暂无内容」
         'Cache-Control': hasSubjects
-          ? 'public, max-age=300, s-maxage=1800, stale-while-revalidate=3600'
+          ? 'public, max-age=300, s-maxage=300, stale-while-revalidate=3600'
           : 'no-store',
         'Netlify-Vary': 'query',
       },
