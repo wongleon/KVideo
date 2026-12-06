@@ -16,6 +16,8 @@ interface DoubanMovie {
   id: string;
   title: string;
   cover: string;
+  /** 直连图片失败时回退的代理地址 */
+  fallbackCover?: string;
   rate: string;
   url: string;
 }
@@ -70,9 +72,9 @@ const PAGE_LIMIT = 20;
  * 豆瓣信息流首屏缓存。
  * 刷新阈值 / 保留期 / 持久化实现统一在 lib/utils/feed-cache 中维护，
  * 与短剧系（短剧 / AI漫剧 / 国漫）共用同一套策略，调整时需两路一起改。
- * version 3：数据源从旧版 search_subjects 换成新版影视列表接口，旧首屏缓存整体作废。
+ * version 4：海报改为直连豆瓣 CDN，旧的代理封面首屏缓存整体作废。
  */
-const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 3);
+const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 4);
 
 /**
  * 进行中的分页请求。

@@ -15,6 +15,24 @@ const ALLOWED_SORTS = new Set(['recommend', 'time', 'rank']);
 const RECENT_HOT_ENDPOINTS = new Set(['movie', 'tv']);
 /** 新版接口必须携带该 Referer，缺失会返回 400 */
 const RECENT_HOT_REFERER = 'https://movie.douban.com/tv/';
+/**
+ * 不校验 Referer 的豆瓣图片域名。
+ * img1 等部分域名对无 Referer 的请求直接返回 200，浏览器可以直连，
+ * 无需经过边缘函数回源豆瓣（回源会被限流，海报平均要 8 秒才出来）。
+ */
+const DIRECT_IMAGE_HOST = 'img1.doubanio.com';
+
+/** 把豆瓣图片换到不校验 Referer 的域名，让浏览器直连 */
+function toDirectImageUrl(rawCover: string): string {
+  try {
+    const url = new URL(rawCover);
+    if (!/^img\d+\.doubanio\.com$/.test(url.hostname)) return rawCover;
+    url.hostname = DIRECT_IMAGE_HOST;
+    return url.toString();
+  } catch {
+    return rawCover;
+  }
+}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -102,8 +120,10 @@ function mapRecentHotItem(item: RecentHotItem) {
   return {
     id,
     title: typeof item.title === 'string' ? item.title : '',
-    // v=3：与旧接口一致，走图片代理并沿用现有缓存键版本
-    cover: rawCover ? `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}` : '',
+    // 直连不校验 Referer 的图片域名，避免每张海报都经过边缘函数回源豆瓣
+    cover: rawCover ? toDirectImageUrl(rawCover) : '',
+    // 直连失败时回退到图片代理（代理会带上豆瓣 Referer）
+    fallbackCover: rawCover ? `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}` : '',
     rate: ratingValue > 0 ? String(ratingValue) : '',
     url: `https://movie.douban.com/subject/${id}/`,
     episodes_info: typeof item.episodes_info === 'string' ? item.episodes_info : '',

@@ -12,6 +12,8 @@ interface FeaturedMovie {
   id: string;
   title: string;
   cover: string;
+  /** 直连图片失败时回退的代理地址 */
+  fallbackCover?: string;
   rate: string;
   url: string;
 }
@@ -23,8 +25,12 @@ interface FeaturedMovieCardProps {
 
 export function FeaturedMovieCard({ movie, onMovieClick }: FeaturedMovieCardProps) {
   const [imageError, setImageError] = useState(false);
+  // 直连豆瓣图片 CDN 失败后是否已切换到代理地址
+  const [usingProxy, setUsingProxy] = useState(false);
   // 点击后立即给出「正在打开」反馈，避免导航等待 RSC 时看起来没反应
   const [isOpening, setIsOpening] = useState(false);
+
+  const imageSrc = usingProxy && movie.fallbackCover ? movie.fallbackCover : movie.cover;
 
   return (
     <button
@@ -39,7 +45,7 @@ export function FeaturedMovieCard({ movie, onMovieClick }: FeaturedMovieCardProp
     >
       <Image
         // 封面加载失败时回落到占位图，避免大卡片整块空白
-        src={imageError ? '/placeholder-poster.svg' : movie.cover}
+        src={imageError ? '/placeholder-poster.svg' : imageSrc}
         alt={movie.title}
         fill
         className="object-cover"
@@ -48,7 +54,14 @@ export function FeaturedMovieCard({ movie, onMovieClick }: FeaturedMovieCardProp
         unoptimized
         referrerPolicy="no-referrer"
         draggable={false}
-        onError={() => setImageError(true)}
+        onError={() => {
+          // 直连图失败先回退代理，代理也失败才显示占位图
+          if (!usingProxy && movie.fallbackCover) {
+            setUsingProxy(true);
+            return;
+          }
+          setImageError(true);
+        }}
       />
       <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
       {isOpening && (

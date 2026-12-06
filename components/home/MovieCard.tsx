@@ -13,6 +13,8 @@ interface DoubanMovie {
   id: string;
   title: string;
   cover: string;
+  /** 直连图片失败时回退的代理地址 */
+  fallbackCover?: string;
   rate: string;
   url: string;
 }
@@ -27,6 +29,9 @@ interface MovieCardProps {
 export const MovieCard = memo(function MovieCard({ movie, onMovieClick, prefetch = true }: MovieCardProps) {
   const [imageError, setImageError] = useState(false);
   const [fallbackError, setFallbackError] = useState(false);
+  // 直连豆瓣图片 CDN 失败后是否已切换到代理地址
+  const [usingProxy, setUsingProxy] = useState(false);
+  const imageSrc = usingProxy && movie.fallbackCover ? movie.fallbackCover : movie.cover;
   // 点击后立即给出「正在打开」反馈：导航要等 RSC 请求返回，没有反馈会像点了没反应
   const [isOpening, setIsOpening] = useState(false);
 
@@ -58,7 +63,7 @@ export const MovieCard = memo(function MovieCard({ movie, onMovieClick, prefetch
         <div className="relative aspect-[5/8] bg-[var(--glass-bg)]">
           {!imageError ? (
             <Image
-              src={movie.cover}
+              src={imageSrc}
               alt={movie.title}
               fill
               className="object-cover transition-transform duration-300 md:group-hover:scale-105"
@@ -66,7 +71,14 @@ export const MovieCard = memo(function MovieCard({ movie, onMovieClick, prefetch
               loading="lazy"
               unoptimized
               referrerPolicy="no-referrer"
-              onError={() => setImageError(true)}
+              onError={() => {
+                // 直连图失败先回退代理，代理也失败才显示占位图
+                if (!usingProxy && movie.fallbackCover) {
+                  setUsingProxy(true);
+                  return;
+                }
+                setImageError(true);
+              }}
             />
           ) : !fallbackError ? (
             <Image
