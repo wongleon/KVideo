@@ -78,6 +78,19 @@ const PAGE_LIMIT = 20;
 const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 4);
 
 /**
+ * 各标签已加载内容的进程内快照。
+ * 切换标签会重建列表组件，若不保留已加载的多页内容，切回来时页面高度不足，
+ * 上次的滚动位置就恢复不到位。快照只在当前页面会话内有效，刷新页面仍走首屏缓存。
+ */
+interface FeedSnapshot {
+  movies: DoubanMovie[];
+  page: number;
+  hasMore: boolean;
+}
+
+const feedSnapshots = new Map<string, FeedSnapshot>();
+
+/**
  * 进行中的分页请求。
  * 相同查询、相同页码并发发起时复用同一个 Promise，避免重复回源：
  * 开发模式下 effect 会执行两次、首屏预热与用户滚动也可能同时请求同一页。
@@ -315,8 +328,12 @@ export function HomeFilterTabs({ selectedFilterId, onSelect }: HomeFilterTabsPro
 }
 
 interface DoubanFeedProps {
+  /** 标签 id，用于存取该标签的已加载内容快照 */
+  cacheKey: string;
   queries: DoubanQuery[];
   onMovieClick: (movie: DoubanMovie) => void;
+  /** 首屏内容就绪（从快照/缓存恢复或请求返回）时回调，用于恢复滚动位置 */
+  onReady?: () => void;
 }
 
 /** 连续失败后的自动重试次数上限，超过后等待用户再次滚动触发 */
@@ -326,7 +343,7 @@ const RETRY_BASE_DELAY = 1500;
 /** 失败后的短暂冷却：拦截观察器重建带来的立即重复请求，真正的重试交给退避定时器 */
 const RETRY_COOLDOWN = 1000;
 
-function DoubanFeed({ queries, onMovieClick }: DoubanFeedProps) {
+function DoubanFeed({ cacheKey, queries, onMovieClick, onReady }: DoubanFeedProps) {
   const [movies, setMovies] = useState<DoubanMovie[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(true);
@@ -336,6 +353,13 @@ function DoubanFeed({ queries, onMovieClick }: DoubanFeedProps) {
   const inFlightRef = useRef(false);
   const failedCountRef = useRef(0);
   const cooldownUntilRef = useRef(0);
+  // 是否已经拿到可展示的内容，避免空白状态覆盖已有快照
+  const loadedRef = useRef(false);
+  // onReady 是父组件内联函数，每次渲染都会变化，用 ref 持有避免触发下面的恢复 effect 重跑
+  const onReadyRef = useRef(onReady);
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
 
   /** 记录一次暂时性失败，并在首次若干次失败后安排退避重试 */
   const scheduleRetry = useCallback((targetPage: number) => {
@@ -349,16 +373,37 @@ function DoubanFeed({ queries, onMovieClick }: DoubanFeedProps) {
 
   useEffect(() => {
     let cancelled = false;
-    // 缓存只能在挂载后恢复：服务端渲染拿不到客户端缓存，首帧就用缓存会导致 hydration 不一致
+
+    // 切回已浏览过的标签：直接恢复该标签加载过的全部内容，页面高度与离开时一致
+    const snapshot = feedSnapshots.get(cacheKey);
+    if (snapshot) {
+      // 缓存只能在挂载后恢复：服务端渲染拿不到客户端缓存，首帧就用缓存会导致 hydration 不一致
+      void Promise.resolve().then(() => {
+        if (cancelled) return;
+        loadedRef.current = true;
+        setMovies(snapshot.movies);
+        setPage(snapshot.page);
+        setHasMore(snapshot.hasMore);
+        setLoading(false);
+        onReadyRef.current?.();
+      });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const cached = readFirstPageCache(queries);
 
     if (cached) {
       // 放到微任务中恢复，避免 effect 内同步 setState 触发级联渲染
       void Promise.resolve().then(() => {
         if (cancelled) return;
+        loadedRef.current = true;
         setMovies(cached.movies);
         setHasMore(true);
         setLoading(false);
+        onReadyRef.current?.();
       });
 
       // 命中且未过期：直接复用，不再请求
@@ -380,9 +425,11 @@ function DoubanFeed({ queries, onMovieClick }: DoubanFeedProps) {
       }
 
       failedCountRef.current = 0;
+      loadedRef.current = true;
       setMovies(result.movies);
       setHasMore(result.hasMore);
       writeFirstPageCache(queries, result.movies);
+      onReadyRef.current?.();
 
       // 首屏渲染完成后静默预热第二页：国内直连 Cloudflare 时链路不稳，
       // 第二页冷请求要回源豆瓣、耗时更长，更容易失败；提前预热可让 CDN 缓存好，
@@ -398,7 +445,13 @@ function DoubanFeed({ queries, onMovieClick }: DoubanFeedProps) {
     return () => {
       cancelled = true;
     };
-  }, [queries, scheduleRetry]);
+  }, [cacheKey, queries, scheduleRetry]);
+
+  // 内容或分页变化时同步快照，切走再切回时可直接恢复已加载的全部内容
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    feedSnapshots.set(cacheKey, { movies, page, hasMore });
+  }, [cacheKey, movies, page, hasMore]);
 
   const loadMore = useCallback(async (nextPage: number) => {
     // 防重入：加载中或处于失败冷却期时忽略观察器重建带来的重复触发
@@ -479,9 +532,11 @@ function DoubanFeed({ queries, onMovieClick }: DoubanFeedProps) {
 interface PopularFeaturesProps {
   onSearch?: (query: string) => void;
   selectedFilterId: string;
+  /** 某个标签的首屏内容就绪时回调，用于恢复该标签上次的滚动位置 */
+  onContentReady?: (filterId: string) => void;
 }
 
-export function PopularFeatures({ onSearch, selectedFilterId }: PopularFeaturesProps) {
+export function PopularFeatures({ onSearch, selectedFilterId, onContentReady }: PopularFeaturesProps) {
   const activeFilter = useMemo(
     () => HOME_FILTERS.find((filter) => filter.id === selectedFilterId) ?? HOME_FILTERS[0],
     [selectedFilterId]
@@ -493,12 +548,18 @@ export function PopularFeatures({ onSearch, selectedFilterId }: PopularFeaturesP
     }
   }, [onSearch]);
 
+  const handleFeedReady = useCallback(() => {
+    onContentReady?.(activeFilter.id);
+  }, [onContentReady, activeFilter.id]);
+
   return (
     <div className="animate-fade-in">
       <DoubanFeed
         key={activeFilter.id}
+        cacheKey={activeFilter.id}
         queries={activeFilter.queries}
         onMovieClick={handleMovieClick}
+        onReady={handleFeedReady}
       />
     </div>
   );
