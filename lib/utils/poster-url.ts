@@ -6,7 +6,7 @@
  * 展示时统一改写为同源图片代理地址后，请求就变成同源 image 请求，
  * 会被 SW 的海报缓存以「缓存优先」永久保存，同时复用代理的边缘缓存。
  *
- * 注意：/api/short-drama/image 虽然命名带短剧，实际是通用的公网图片代理
+ * 注意：/api/image-proxy 是通用的公网图片代理
  * （允许任意 http(s) 图片域名，拒绝内网地址），历史与收藏直接复用。
  */
 
@@ -18,7 +18,7 @@ export function buildPosterUrl(poster?: string): string | undefined {
     if (poster.startsWith('/')) return poster;
     // data:/blob: 等内联地址无法代理，保持原样
     if (!/^https?:\/\//i.test(poster)) return poster;
-    return `/api/short-drama/image?url=${encodeURIComponent(poster)}`;
+    return `/api/image-proxy?url=${encodeURIComponent(poster)}`;
 }
 
 /**
@@ -58,11 +58,18 @@ export function evictPosterCache(poster?: string): void {
  * 页面中临时展示、但未持久化的海报（如搜索结果）也会被回收，下次加载时重新下载。
  * ------------------------------------------------------------------------- */
 
-/** 与 sw.js 的 CACHEABLE_IMAGE_PATHS 保持一致：只淘汰海报代理条目 */
-const POSTER_CACHE_PATHNAMES = new Set(['/api/douban/image', '/api/short-drama/image']);
+/**
+ * 只淘汰海报代理条目。
+ * /api/short-drama/image 是已废弃的旧代理路径，保留在此用于清理用户本地遗留的缓存。
+ */
+const POSTER_CACHE_PATHNAMES = new Set([
+    '/api/douban/image',
+    '/api/image-proxy',
+    '/api/short-drama/image',
+]);
 
 /** 首页信息流缓存的 localStorage 键（与 feed-cache 的使用方保持一致） */
-const FEED_CACHE_KEYS = ['douban-feed-first-page', 'short-drama-feed-first-page'];
+const FEED_CACHE_KEYS = ['douban-feed-first-page'];
 
 /**
  * 历史 / 收藏持久化的键名前缀：

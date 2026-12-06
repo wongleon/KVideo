@@ -1,15 +1,13 @@
 /**
- * 首页信息流的首屏缓存（豆瓣信息流与短剧系共用同一套策略）
+ * 首页信息流的首屏缓存
  *
  * 策略：
  * - 刷新阈值 6 小时：超过后先展示旧数据，同时静默请求最新数据并覆盖缓存
  * - 保留期 7 天：超过后视为没有缓存，直接重新加载
  * - localStorage 持久化：PWA 冷启动或被系统回收后仍能立即渲染
  *
- * 注意：豆瓣信息流（components/home/PopularFeatures.tsx）与短剧系
- * （components/home/ShortDramaFeed.tsx：短剧 / AI漫剧 / 国漫）共用本文件的
- * 阈值与存储实现。后续调整刷新阈值、保留期或存储方式时必须统一修改，
- * 不要只改其中一路。
+ * 注意：首页信息流（components/home/PopularFeatures.tsx）使用本文件的
+ * 阈值与存储实现。后续调整刷新阈值、保留期或存储方式时必须统一修改。
  */
 
 import { schedulePosterCacheGc } from '@/lib/utils/poster-url';

@@ -32,9 +32,9 @@ const CACHEABLE_DESTINATIONS = new Set(['script', 'style', 'font', 'image']);
 
 /**
  * 海报代理路径：图片 URL 与内容一一对应，历史 / 收藏会反复展示，
- * 走缓存优先可以避免每次切页重新下载。/api/short-drama/image 实际是通用图片代理。
+ * 走缓存优先可以避免每次切页重新下载。/api/image-proxy 是通用图片代理。
  */
-const CACHEABLE_IMAGE_PATHS = new Set(['/api/douban/image', '/api/short-drama/image']);
+const CACHEABLE_IMAGE_PATHS = new Set(['/api/douban/image', '/api/image-proxy']);
 
 /**
  * HTML 外壳与查询参数无关的页面。

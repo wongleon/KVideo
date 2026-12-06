@@ -3,11 +3,11 @@ import { NextResponse } from 'next/server';
 export const runtime = 'edge';
 
 /**
- * 采集站封面代理
+ * 通用公网图片代理
  *
- * 采集站（量子资源）的图片托管在 p.lztutu.com 等第三方 CDN 上，
- * 这些域名在部分网络（尤其是国内直连）经常不可达，导致首页短剧 / AI漫剧 / 国漫
- * 列表只有文字、海报全部加载失败。这里统一由边缘节点回源并缓存，图片始终走同源域名。
+ * 历史 / 收藏中的海报来自各资源站的外域 CDN，部分域名在特定网络下不可达，
+ * 直接引用会导致列表只有文字、海报全部加载失败。这里统一由边缘节点回源并缓存，
+ * 图片始终走同源域名，同时允许 Service Worker 以「缓存优先」接管。
  */
 
 /** 上游图片超时：图床偶发挂起，超时后快速失败，由前端兜底为占位图 */
@@ -44,7 +44,7 @@ function isPublicHttpUrl(url: URL): boolean {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
 
     const host = url.hostname.toLowerCase();
-    // 纯 IPv4、IPv6（带冒号或方括号）直接拒绝：采集站图片均使用域名
+    // 纯 IPv4、IPv6（带冒号或方括号）直接拒绝：资源站图片均使用域名
     if (/^\d+(\.\d+){3}$/.test(host) || host.includes(':') || host.startsWith('[')) return false;
     if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return false;
 
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
                 return new Response(cached.body, { status: cached.status, headers });
             }
         } catch (error) {
-            console.error('[ShortDramaImage] cache.match failed:', error);
+            console.error('[ImageProxy] cache.match failed:', error);
         }
     }
 
@@ -121,7 +121,7 @@ export async function GET(request: Request) {
         const headers = new Headers();
         headers.set('Content-Type', contentType);
         headers.set('X-Image-Cache', cache ? 'miss' : 'off');
-        // 采集站封面内容不会原地变化，边缘缓存 30 天、浏览器 1 天
+        // 海报内容不会原地变化，边缘缓存 30 天、浏览器 1 天
         headers.set('Cache-Control', 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=86400');
         // Netlify 默认不把 query 计入边缘缓存键，不声明会让不同海报互相串图
         headers.set('Netlify-Vary', 'query=url');
@@ -133,13 +133,13 @@ export async function GET(request: Request) {
                 await cache.put(cacheKey, response.clone());
             } catch (error) {
                 // 写入失败不影响本次响应，下次请求重新回源
-                console.error('[ShortDramaImage] cache.put failed:', error);
+                console.error('[ImageProxy] cache.put failed:', error);
             }
         }
 
         return response;
     } catch (error) {
-        console.error('[ShortDramaImage] fetch failed:', error);
+        console.error('[ImageProxy] fetch failed:', error);
         return NextResponse.json(
             { error: 'Failed to fetch image' },
             { status: 502, headers: { 'Cache-Control': 'no-store' } }

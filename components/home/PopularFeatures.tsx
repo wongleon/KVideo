@@ -8,7 +8,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MovieGrid } from './MovieGrid';
 import { FeaturedMovieCard } from './FeaturedMovieCard';
-import { ShortDramaFeed } from './ShortDramaFeed';
 import { useInfiniteScroll } from '@/lib/hooks/useInfiniteScroll';
 import { createFeedCacheStore } from '@/lib/utils/feed-cache';
 
@@ -22,18 +21,21 @@ interface DoubanMovie {
   url: string;
 }
 
-/** 新版影视列表接口的查询参数：endpoint 区分电影/剧集，category + type 对应豆瓣分类 */
+/** 豆瓣列表查询：新版接口用 category + type，旧版接口用 tag */
 interface DoubanQuery {
+  /** 资源类型：新版接口区分电影/剧集，旧版 tag 查询同样需要 */
   endpoint: 'movie' | 'tv';
-  category: string;
-  type: string;
+  /** 新版接口的分类（如 热门 / tv / show） */
+  category?: string;
+  /** 新版接口的类型（如 tv_domestic / tv_american） */
+  type?: string;
+  /** 旧版接口的 tag（如国漫），配置后走 /j/search_subjects */
+  tag?: string;
 }
 
 interface HomeFilter {
   id: string;
   label: string;
-  /** 数据来源：缺省为豆瓣新版列表接口，guoman 走量子资源的对应分类 */
-  source?: 'douban' | 'guoman';
   queries: DoubanQuery[];
 }
 
@@ -54,9 +56,8 @@ export const HOME_FILTERS: HomeFilter[] = [
   {
     id: 'guoman',
     label: '国漫',
-    source: 'guoman',
-    // 国漫对应量子资源的「国产动漫」分类
-    queries: [],
+    // 豆瓣「国漫」tag：旧版接口按热度返回国产动画，tv 类型下无该 tag
+    queries: [{ endpoint: 'movie', tag: '国漫' }],
   },
   { id: 'variety', label: '综艺', queries: [{ endpoint: 'tv', category: 'show', type: 'show' }] },
   {
@@ -71,7 +72,7 @@ const PAGE_LIMIT = 20;
 /**
  * 豆瓣信息流首屏缓存。
  * 刷新阈值 / 保留期 / 持久化实现统一在 lib/utils/feed-cache 中维护，
- * 与短剧系（短剧 / AI漫剧 / 国漫）共用同一套策略，调整时需两路一起改。
+ * 调整刷新阈值、保留期或存储方式时需与其他信息流一起改。
  * version 4：海报改为直连豆瓣 CDN，旧的代理封面首屏缓存整体作废。
  */
 const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 4);
@@ -86,8 +87,26 @@ const inFlightPages = new Map<string, Promise<DoubanPageResult>>();
 function getQueryKey(queries: DoubanQuery[]): string {
   // 分类参数必须参与缓存键，否则不同栏目会共用缓存导致内容串位
   return queries
-    .map((query) => `${query.endpoint}:${query.category}:${query.type}`)
+    .map((query) =>
+      query.tag
+        ? `tag:${query.endpoint}:${query.tag}`
+        : `${query.endpoint}:${query.category}:${query.type}`
+    )
     .join('|');
+}
+
+/** 构造单路查询地址：带 tag 时走旧版 tag 接口，否则走新版列表接口 */
+function buildQueryUrl(query: DoubanQuery, pageStart: number): string {
+  const base = `/api/douban/recommend?v=2&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`;
+
+  if (query.tag) {
+    // 旧版接口：type 决定 movie/tv，tag 支持「国漫」等地区化动画标签
+    return `${base}&type=${query.endpoint}&tag=${encodeURIComponent(query.tag)}&sort=recommend`;
+  }
+
+  const category = encodeURIComponent(query.category ?? '热门');
+  const type = encodeURIComponent(query.type ?? '全部');
+  return `${base}&endpoint=${query.endpoint}&category=${category}&type=${type}`;
 }
 
 /** 读取首屏缓存，stale 表示已超过刷新阈值（仍可先展示，再静默刷新） */
@@ -137,9 +156,7 @@ async function fetchDoubanPageInternal(
   const results = await Promise.all(
     queries.map(async (query) => {
       try {
-        const response = await fetch(
-          `/api/douban/recommend?v=2&endpoint=${query.endpoint}&category=${encodeURIComponent(query.category)}&type=${encodeURIComponent(query.type)}&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`
-        );
+        const response = await fetch(buildQueryUrl(query, pageStart));
         if (!response.ok) {
           return { subjects: [] as DoubanMovie[], failed: true, full: false };
         }
@@ -475,24 +492,13 @@ export function PopularFeatures({ onSearch, selectedFilterId }: PopularFeaturesP
     }
   }, [onSearch]);
 
-  // 仅国漫仍走量子资源分类，其余栏目统一使用豆瓣新版接口
-  const shortDramaCategory = activeFilter.source === 'guoman' ? 'guoman' : null;
-
   return (
     <div className="animate-fade-in">
-      {shortDramaCategory ? (
-        <ShortDramaFeed
-          key={activeFilter.id}
-          category={shortDramaCategory}
-          onMovieClick={handleMovieClick}
-        />
-      ) : (
-        <DoubanFeed
-          key={activeFilter.id}
-          queries={activeFilter.queries}
-          onMovieClick={handleMovieClick}
-        />
-      )}
+      <DoubanFeed
+        key={activeFilter.id}
+        queries={activeFilter.queries}
+        onMovieClick={handleMovieClick}
+      />
     </div>
   );
 }
