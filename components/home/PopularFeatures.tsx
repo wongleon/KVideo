@@ -97,7 +97,8 @@ function getQueryKey(queries: DoubanQuery[]): string {
 
 /** 构造单路查询地址：带 tag 时走旧版 tag 接口，否则走新版列表接口 */
 function buildQueryUrl(query: DoubanQuery, pageStart: number): string {
-  const base = `/api/douban/recommend?v=2&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`;
+  // v=3：封面改为直连豆瓣 CDN 后升级版本号，让 CDN 缓存的旧响应立即失效
+  const base = `/api/douban/recommend?v=3&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`;
 
   if (query.tag) {
     // 旧版接口：type 决定 movie/tv，tag 支持「国漫」等地区化动画标签

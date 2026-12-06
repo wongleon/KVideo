@@ -237,17 +237,20 @@ export async function GET(request: Request) {
     const subjects = Array.isArray(data.subjects) ? data.subjects : [];
     const hasSubjects = subjects.length > 0;
 
-    // 转换图片链接使用代理
+    // 转换图片链接：与新版接口保持一致，海报直连不校验 Referer 的豆瓣图片域名，
+    // 避免每张图都经过边缘函数回源豆瓣（线上边缘节点跨境回源会被限流，海报出不来）
     if (hasSubjects) {
-      data.subjects = subjects.map((item: Record<string, unknown>) => ({
-        ...item,
-        // v=3：绕过历史缓存。旧版本会在豆瓣返回占位图时把错误内容缓存数月，
-        // 升级版本号可让 Service Worker、浏览器和边缘缓存同时换用新的缓存键，立即生效。
-        cover:
-          typeof item.cover === 'string'
-            ? `/api/douban/image?v=3&url=${encodeURIComponent(item.cover)}`
-            : item.cover,
-      }));
+      data.subjects = subjects.map((item: Record<string, unknown>) => {
+        const rawCover = typeof item.cover === 'string' ? item.cover : '';
+        if (!rawCover) return item;
+
+        return {
+          ...item,
+          cover: toDirectImageUrl(rawCover),
+          // 直连失败时回退到图片代理（代理会带上豆瓣 Referer）
+          fallbackCover: `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}`,
+        };
+      });
     }
 
     const jsonResponse = NextResponse.json(data, {
