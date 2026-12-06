@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { HomeFilterTabs, HOME_FILTERS, PopularFeatures } from '@/components/home/PopularFeatures';
 import { Navbar } from '@/components/layout/Navbar';
 import { clearSearchPageCache } from '@/lib/utils/search-page-cache';
@@ -15,9 +15,8 @@ import {
 
 function HomePage() {
   const router = useRouter();
+  const pathname = usePathname();
   const [selectedFilterId, setSelectedFilterId] = useState(HOME_FILTERS[0].id);
-  // 标签与滚动位置恢复前不渲染信息流，避免先按默认标签发起一次无谓请求
-  const [showFeed, setShowFeed] = useState(false);
 
   // 滚动监听回调里需要拿到最新标签，避免闭包捕获旧值
   const selectedFilterRef = useRef(selectedFilterId);
@@ -28,6 +27,13 @@ function HomePage() {
   // 用户在内容就绪前已主动滚动时放弃恢复，避免把页面强行拉回旧位置
   const userInteractedRef = useRef(false);
   const restoreTimerRef = useRef<number | null>(null);
+  // 是否已经离开首页：离开后导航会先把页面滚到顶部，期间的滚动不能记到首页标签上
+  const leftHomeRef = useRef(false);
+  const pathnameRef = useRef(pathname);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+  }, [pathname]);
 
   const beginRestore = useCallback((filterId: string, top: number) => {
     pendingScrollRef.current = { filterId, top };
@@ -57,7 +63,6 @@ function HomePage() {
         selectedFilterRef.current = targetFilter;
         setSelectedFilterId(targetFilter);
       }
-      setShowFeed(true);
     }, 0);
 
     return () => {
@@ -88,9 +93,13 @@ function HomePage() {
   // 持续记录当前标签的滚动位置，切换标签或离开页面时用
   useEffect(() => {
     let frame = 0;
+    // 恢复过程中、离开首页后、或已不在首页时都不记录：这些时刻的滚动位置来自
+    // 路由切换或框架恢复，写进去会覆盖用户真正的浏览位置
+    const canRecord = () =>
+      !restoringRef.current && !leftHomeRef.current && pathnameRef.current === '/';
 
     const handleScroll = () => {
-      if (restoringRef.current || frame) return;
+      if (!canRecord() || frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         saveFilterScroll(selectedFilterRef.current, window.scrollY);
@@ -98,6 +107,7 @@ function HomePage() {
     };
 
     const flush = () => {
+      if (!canRecord()) return;
       saveFilterScroll(selectedFilterRef.current, window.scrollY);
       flushFilterScroll();
     };
@@ -121,21 +131,68 @@ function HomePage() {
     if (!pending || pending.filterId !== filterId) return;
 
     pendingScrollRef.current = null;
-    restoringRef.current = false;
     if (restoreTimerRef.current !== null) {
       window.clearTimeout(restoreTimerRef.current);
       restoreTimerRef.current = null;
     }
 
-    if (pending.top <= 0 || userInteractedRef.current) return;
+    if (pending.top <= 0) {
+      restoringRef.current = false;
+      return;
+    }
 
-    // 等两帧，确保列表完成布局、页面高度足够后再滚动
+    const targetTop = pending.top;
+    let attempts = 0;
+
+    // 列表已完成首屏渲染，但页面高度可能还没撑开（分页内容、字体等），
+    // 高度不足时直接滚动会被浏览器截断，这里短暂重试后再落到目标位置
+    const tryRestore = () => {
+      if (userInteractedRef.current) {
+        restoringRef.current = false;
+        return;
+      }
+
+      const maxScrollTop = document.documentElement.scrollHeight - window.innerHeight;
+      if (maxScrollTop < targetTop && attempts < 20) {
+        attempts += 1;
+        window.setTimeout(tryRestore, 100);
+        return;
+      }
+
+      window.scrollTo({ top: targetTop, behavior: 'auto' });
+
+      // 路由切换/浏览器恢复可能在本帧之后再次改写滚动位置：
+      // 稍后再校正一次，并在校正结束前继续屏蔽滚动记录，避免把临时位置写进存储
+      window.setTimeout(() => {
+        if (!userInteractedRef.current && Math.abs(window.scrollY - targetTop) > 2) {
+          window.scrollTo({ top: targetTop, behavior: 'auto' });
+        }
+        restoringRef.current = false;
+      }, 300);
+    };
+
+    // 等两帧，确保列表完成布局后再检查高度
     window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        window.scrollTo({ top: pending.top, behavior: 'auto' });
-      });
+      window.requestAnimationFrame(tryRestore);
     });
   }, []);
+
+  // 路由返回首页：页面被路由缓存复用时组件不会重新挂载，这里补一次按标签恢复
+  useEffect(() => {
+    if (pathname !== '/') {
+      leftHomeRef.current = true;
+      return;
+    }
+
+    if (!leftHomeRef.current) return;
+
+    // 先读出目标位置再放开记录开关，避免返回瞬间的临时滚动把记录覆盖掉
+    const filterId = selectedFilterRef.current;
+    const top = readFilterScroll(filterId);
+    leftHomeRef.current = false;
+    beginRestore(filterId, top);
+    handleContentReady(filterId);
+  }, [pathname, beginRestore, handleContentReady]);
 
   const handleSelectFilter = useCallback(
     (id: string) => {
@@ -160,6 +217,8 @@ function HomePage() {
       // 离开首页前保存当前位置，返回时才能准确恢复
       saveFilterScroll(selectedFilterRef.current, window.scrollY);
       flushFilterScroll();
+      // 导航会先把页面滚到顶部，从这里开始不再记录滚动位置
+      leftHomeRef.current = true;
       // 首页发起搜索属于新搜索，清空上次记录，避免进入搜索页后回显旧结果
       clearSearchPageCache();
       router.push(`/search?q=${encodeURIComponent(query)}`);
@@ -193,13 +252,11 @@ function HomePage() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 pb-32">
-        {showFeed && (
-          <PopularFeatures
-            selectedFilterId={selectedFilterId}
-            onSearch={handleSearch}
-            onContentReady={handleContentReady}
-          />
-        )}
+        <PopularFeatures
+          selectedFilterId={selectedFilterId}
+          onSearch={handleSearch}
+          onContentReady={handleContentReady}
+        />
       </main>
     </div>
   );
