@@ -141,10 +141,25 @@ export function useHlsPlayer({
                     abrBandWidthUpFactor: 0.7,
 
                     // Loading Settings
-                    // 单个坏分片不应长时间阻塞播放：缩短单次超时与重试窗口，尽快失败并交由上层重试/换源
-                    fragLoadingMaxRetry: 4,
-                    fragLoadingRetryDelay: 500,
-                    fragLoadingMaxRetryTimeout: 8000,
+                    // 分片加载策略：部分源的单个分片体积大（400KB~700KB）且 CDN 节点较慢，
+                    // 旧配置的 8 秒整体超时会把这类分片直接判死；这里放宽到 30 秒完成时间，
+                    // 首字节仍保持 10 秒，重试间隔 1 秒起、指数退避封顶 8 秒
+                    fragLoadPolicy: {
+                        default: {
+                            maxTimeToFirstByteMs: 10000,
+                            maxLoadTimeMs: 30000,
+                            timeoutRetry: {
+                                maxNumRetry: 4,
+                                retryDelayMs: 1000,
+                                maxRetryDelayMs: 8000,
+                            },
+                            errorRetry: {
+                                maxNumRetry: 6,
+                                retryDelayMs: 1000,
+                                maxRetryDelayMs: 8000,
+                            },
+                        },
+                    },
                     manifestLoadingMaxRetry: 4,
                     manifestLoadingRetryDelay: 1000,
                     manifestLoadingMaxRetryTimeout: 64000,
@@ -153,7 +168,6 @@ export function useHlsPlayer({
                     levelLoadingMaxRetryTimeout: 64000,
 
                     // Timeouts
-                    fragLoadingTimeOut: 8000,
                     manifestLoadingTimeOut: 10000,
                     levelLoadingTimeOut: 10000,
 
