@@ -8,6 +8,7 @@ import { useAutoSkip } from './hooks/useAutoSkip';
 import { useStallDetection } from './hooks/useStallDetection';
 import { useNetworkSpeedFallback } from './hooks/useNetworkSpeedFallback';
 import { useVideoResolution } from './hooks/useVideoResolution';
+import { isIosStandaloneWebApp } from './hooks/desktop/useFullscreenControls';
 import { DesktopControlsWrapper } from './desktop/DesktopControlsWrapper';
 import { DesktopOverlayWrapper } from './desktop/DesktopOverlayWrapper';
 import { DanmakuCanvas } from './DanmakuCanvas';
@@ -48,7 +49,28 @@ function readViewportMetrics(): ViewportMetrics {
     return { width: 0, height: 0 };
   }
 
+  // iOS 主屏 PWA 没有浏览器工具栏，布局视口才是网页全屏实际占据的区域。
+  // 切到其它 App（例如回微信消息）再返回时，visualViewport 可能停留在切换瞬间的
+  // 偏小尺寸且不再派发 resize，会把全屏舞台锁成小尺寸、视频缩在中间，
+  // 因此这里优先读布局视口。
+  if (isIosStandaloneWebApp()) {
+    const layoutWidth = document.documentElement.clientWidth;
+    const layoutHeight = document.documentElement.clientHeight;
+    if (layoutWidth > 0 && layoutHeight > 0) {
+      return { width: layoutWidth, height: layoutHeight };
+    }
+  }
+
   const viewport = window.visualViewport;
+  const scale = viewport?.scale ?? 1;
+  // 页面被缩放后可视视口尺寸是缩放后的值，按比例换算回布局视口尺寸
+  if (viewport && Math.abs(scale - 1) > 0.01) {
+    return {
+      width: Math.round(viewport.width * scale),
+      height: Math.round(viewport.height * scale),
+    };
+  }
+
   return {
     width: Math.round(viewport?.width ?? window.innerWidth ?? 0),
     height: Math.round(viewport?.height ?? window.innerHeight ?? 0),
@@ -147,6 +169,40 @@ export function DesktopVideoPlayer({
       visualViewport?.removeEventListener('resize', updateViewportMetrics);
     };
   }, [updateViewportMetrics]);
+
+  // iOS 主屏 PWA 切到其它 App（例如回微信消息）再返回时，视口尺寸在恢复动画期间
+  // 会短暂异常且可能不再派发 resize，导致全屏舞台停留在错误尺寸。
+  // 页面重新可见/重新获得焦点后按帧与多次延时重新量取，覆盖这些不稳定的中间值。
+  React.useEffect(() => {
+    if (data.fullscreenMode !== 'window') return;
+
+    let retryTimers: number[] = [];
+
+    const resyncViewport = () => {
+      retryTimers.forEach((timer) => window.clearTimeout(timer));
+      retryTimers = [80, 240, 600].map((delay) =>
+        window.setTimeout(updateViewportMetrics, delay)
+      );
+      updateViewportMetrics();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        resyncViewport();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', resyncViewport);
+    window.addEventListener('focus', resyncViewport);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', resyncViewport);
+      window.removeEventListener('focus', resyncViewport);
+      retryTimers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [data.fullscreenMode, updateViewportMetrics]);
 
   // Use user preference for fullscreen type, resolving 'auto' to device default
   // Auto Rules:
