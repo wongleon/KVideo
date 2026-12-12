@@ -44,20 +44,43 @@ const LEGACY_INLINE_VIDEO_PROPS: LegacyInlineVideoProps = {
   'webkit-playsinline': 'true',
 };
 
+/** 取当前屏幕方向下的屏幕尺寸（iOS 的 screen 宽高固定按竖屏基准，需要换算） */
+function readScreenMetrics(): ViewportMetrics {
+  if (typeof window === 'undefined' || !window.screen) {
+    return { width: 0, height: 0 };
+  }
+
+  // 优先用系统方向判断，避免视口尺寸异常时把横竖屏判反
+  const orientationType = window.screen.orientation?.type;
+  const isPortrait = orientationType
+    ? orientationType.startsWith('portrait')
+    : window.innerWidth <= window.innerHeight;
+
+  const { width, height } = window.screen;
+  return isPortrait ? { width, height } : { width: height, height: width };
+}
+
 function readViewportMetrics(): ViewportMetrics {
   if (typeof window === 'undefined') {
     return { width: 0, height: 0 };
   }
 
   // iOS 主屏 PWA 没有浏览器工具栏，布局视口才是网页全屏实际占据的区域。
-  // 切到其它 App（例如回微信消息）再返回时，visualViewport 可能停留在切换瞬间的
-  // 偏小尺寸且不再派发 resize，会把全屏舞台锁成小尺寸、视频缩在中间，
+  // 切到其它 App 或下拉通知中心（快捷回复）再返回时，WebKit 可能把视口报成
+  // 缩小后的尺寸且不再恢复，会把全屏舞台锁成小尺寸、视频缩在中间，
   // 因此这里优先读布局视口。
   if (isIosStandaloneWebApp()) {
     const layoutWidth = document.documentElement.clientWidth;
     const layoutHeight = document.documentElement.clientHeight;
     if (layoutWidth > 0 && layoutHeight > 0) {
-      return { width: layoutWidth, height: layoutHeight };
+      // 主屏 PWA 下布局视口应约等于屏幕尺寸，明显偏小时（通知中心/控制中心
+      // 收起后残留的异常视口）用屏幕尺寸兜底，避免全屏舞台随之缩小
+      const screenMetrics = readScreenMetrics();
+      const isShrunk = screenMetrics.width > 0 &&
+        screenMetrics.height > 0 &&
+        (layoutWidth < screenMetrics.width * 0.9 || layoutHeight < screenMetrics.height * 0.9);
+
+      return isShrunk ? screenMetrics : { width: layoutWidth, height: layoutHeight };
     }
   }
 
@@ -180,7 +203,7 @@ export function DesktopVideoPlayer({
 
     const resyncViewport = () => {
       retryTimers.forEach((timer) => window.clearTimeout(timer));
-      retryTimers = [80, 240, 600].map((delay) =>
+      retryTimers = [100, 300, 700, 1500].map((delay) =>
         window.setTimeout(updateViewportMetrics, delay)
       );
       updateViewportMetrics();
@@ -196,10 +219,16 @@ export function DesktopVideoPlayer({
     window.addEventListener('pageshow', resyncViewport);
     window.addEventListener('focus', resyncViewport);
 
+    // 下拉通知栏快捷回复时页面可能始终未离开前台，不会触发 visibilitychange，
+    // 收起通知栏后用户首次触摸时补一次校正，及时纠正残留的异常尺寸
+    const handleUserInteraction = () => updateViewportMetrics();
+    window.addEventListener('touchstart', handleUserInteraction, { passive: true });
+
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pageshow', resyncViewport);
       window.removeEventListener('focus', resyncViewport);
+      window.removeEventListener('touchstart', handleUserInteraction);
       retryTimers.forEach((timer) => window.clearTimeout(timer));
     };
   }, [data.fullscreenMode, updateViewportMetrics]);
