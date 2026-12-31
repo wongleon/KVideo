@@ -16,6 +16,8 @@ export interface HotMovie {
   id: string;
   title: string;
   cover: string;
+  /** 直连图片失败时回退的代理地址 */
+  fallbackCover?: string;
   rate: string;
   url: string;
 }
@@ -42,8 +44,11 @@ const SOURCES: HotSource[] = [
 /** 热榜查询固定，缓存键可固定；sort 参与键值，避免调整排序后读到旧数据 */
 const CACHE_KEY = SOURCES.map((source) => `${source.type}:${source.sort}`).join('|');
 
-/** 与首页 firstPageCache 同款持久化缓存 */
-const hotCache = createFeedCacheStore<HotMovie[]>('player-hot-recommendations', 1);
+/**
+ * 与首页 firstPageCache 同款持久化缓存。
+ * 版本号递增让旧缓存（缺少 fallbackCover 字段）整体作废，避免继续显示占位图
+ */
+const hotCache = createFeedCacheStore<HotMovie[]>('player-hot-recommendations', 2);
 
 /** 进行中的请求，避免开发模式 effect 双执行时重复回源 */
 let inFlight: Promise<HotMovie[]> | null = null;
@@ -68,6 +73,8 @@ async function fetchHot(): Promise<HotMovie[]> {
             id: String(subject.id ?? ''),
             title: subject.title || '',
             cover: subject.cover || '',
+            // 保留代理回退地址，直连豆瓣图片失败时由 MovieCard 自动切换
+            fallbackCover: subject.fallbackCover || '',
             rate: subject.rate || '',
             url: subject.url || '',
           }))
