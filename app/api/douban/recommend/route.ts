@@ -15,14 +15,19 @@ const ALLOWED_SORTS = new Set(['recommend', 'time', 'rank']);
 const RECENT_HOT_ENDPOINTS = new Set(['movie', 'tv']);
 /** 新版接口必须携带该 Referer，缺失会返回 400 */
 const RECENT_HOT_REFERER = 'https://movie.douban.com/tv/';
+
+/** 把豆瓣海报尺寸路径统一改成 s_ratio_poster 小图，减小传输体积 */
+function toSmallPosterUrl(rawCover: string): string {
+  return rawCover.replace(/\/view\/photo\/[a-z]+_ratio_poster\//, '/view/photo/s_ratio_poster/');
+}
+
 /**
  * 豆瓣图片已全面校验 Referer：浏览器直连会返回 418/404，
  * 统一走站内图片代理回源（代理会带上豆瓣 Referer 并轮询镜像域名）。
- * 沿用 v=3：该 URL 与旧版 fallbackCover 完全一致，可直接复用已经预热的
- * 边缘/浏览器图片缓存，避免升版本导致全站海报冷缓存回源被豆瓣限流。
  */
 function buildProxyImageUrl(rawCover: string): string {
-  return `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}`;
+  const smallCover = toSmallPosterUrl(rawCover);
+  return `/api/douban/image?v=3&url=${encodeURIComponent(smallCover)}`;
 }
 
 function delay(ms: number): Promise<void> {
