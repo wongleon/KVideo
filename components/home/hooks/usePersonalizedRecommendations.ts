@@ -29,6 +29,8 @@ interface DoubanMovie {
   id: string;
   title: string;
   cover: string;
+  /** 直连图片失败时回退的代理地址 */
+  fallbackCover?: string;
   rate: string;
   url: string;
 }
@@ -72,7 +74,7 @@ export function usePersonalizedRecommendations(isPremium = false) {
         try {
           const offset = query.pageStart + pageNum * ITEMS_PER_PAGE;
           const res = await fetch(
-            `/api/douban/recommend?v=5&tag=${encodeURIComponent(query.tag)}&type=${query.type}&page_limit=${ITEMS_PER_PAGE}&page_start=${offset}`
+            `/api/douban/recommend?v=6&tag=${encodeURIComponent(query.tag)}&type=${query.type}&page_limit=${ITEMS_PER_PAGE}&page_start=${offset}`
           );
           if (!res.ok) return { label: query.label, movies: [] as DoubanMovie[] };
           const data = await res.json();
@@ -80,6 +82,7 @@ export function usePersonalizedRecommendations(isPremium = false) {
             id: s.id,
             title: s.title,
             cover: s.cover,
+            fallbackCover: s.fallbackCover,
             rate: s.rate,
             url: s.url,
           }));

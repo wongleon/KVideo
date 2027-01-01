@@ -16,15 +16,31 @@ const RECENT_HOT_ENDPOINTS = new Set(['movie', 'tv']);
 /** 新版接口必须携带该 Referer，缺失会返回 400 */
 const RECENT_HOT_REFERER = 'https://movie.douban.com/tv/';
 
+/**
+ * 浏览器直连优先使用的豆瓣图片域名。
+ * 部分图片域名对无 Referer 请求会返回 418，统一指向 img1 让浏览器先尝试直连，
+ * 失败后由前端自动切换到站内图片代理兜底（代理会带上豆瓣 Referer 并轮询镜像域名）。
+ */
+const DIRECT_IMAGE_HOST = 'img1.doubanio.com';
+
 /** 把豆瓣海报尺寸路径统一改成 s_ratio_poster 小图，减小传输体积 */
 function toSmallPosterUrl(rawCover: string): string {
   return rawCover.replace(/\/view\/photo\/[a-z]+_ratio_poster\//, '/view/photo/s_ratio_poster/');
 }
 
-/**
- * 豆瓣图片已全面校验 Referer：浏览器直连会返回 418/404，
- * 统一走站内图片代理回源（代理会带上豆瓣 Referer 并轮询镜像域名）。
- */
+/** 把豆瓣图片域名改成浏览器直连用的域名 */
+function toDirectImageUrl(rawCover: string): string {
+  try {
+    const url = new URL(rawCover);
+    if (!/^img\d+\.doubanio\.com$/.test(url.hostname)) return rawCover;
+    url.hostname = DIRECT_IMAGE_HOST;
+    return url.toString();
+  } catch {
+    return rawCover;
+  }
+}
+
+/** 生成站内代理兜底地址（同样使用 s_ratio_poster 小图） */
 function buildProxyImageUrl(rawCover: string): string {
   const smallCover = toSmallPosterUrl(rawCover);
   return `/api/douban/image?v=3&url=${encodeURIComponent(smallCover)}`;
@@ -116,8 +132,9 @@ function mapRecentHotItem(item: RecentHotItem) {
   return {
     id,
     title: typeof item.title === 'string' ? item.title : '',
-    // 统一走站内图片代理：带豆瓣 Referer 回源，并命中边缘缓存
-    cover: rawCover ? buildProxyImageUrl(rawCover) : '',
+    // 直连所有地址改为 img1 优先直连，失败时由前端回退到站内代理
+    cover: rawCover ? toDirectImageUrl(toSmallPosterUrl(rawCover)) : '',
+    fallbackCover: rawCover ? buildProxyImageUrl(rawCover) : '',
     rate: ratingValue > 0 ? String(ratingValue) : '',
     url: `https://movie.douban.com/subject/${id}/`,
     episodes_info: typeof item.episodes_info === 'string' ? item.episodes_info : '',
@@ -231,7 +248,7 @@ export async function GET(request: Request) {
     const subjects = Array.isArray(data.subjects) ? data.subjects : [];
     const hasSubjects = subjects.length > 0;
 
-    // 转换图片链接：与新版接口保持一致，海报统一走站内图片代理回源
+    // 转换图片链接：与新版接口保持一致，直连 img1 优先、站内代理兜底
     if (hasSubjects) {
       data.subjects = subjects.map((item: Record<string, unknown>) => {
         const rawCover = typeof item.cover === 'string' ? item.cover : '';
@@ -239,7 +256,8 @@ export async function GET(request: Request) {
 
         return {
           ...item,
-          cover: buildProxyImageUrl(rawCover),
+          cover: toDirectImageUrl(toSmallPosterUrl(rawCover)),
+          fallbackCover: buildProxyImageUrl(rawCover),
         };
       });
     }

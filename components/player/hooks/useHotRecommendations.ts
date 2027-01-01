@@ -48,7 +48,7 @@ const CACHE_KEY = SOURCES.map((source) => `${source.type}:${source.sort}`).join(
  * 与首页 firstPageCache 同款持久化缓存。
  * 版本号递增让旧缓存中的图片地址整体作废，避免继续指向失效的缓存键
  */
-const hotCache = createFeedCacheStore<HotMovie[]>('player-hot-recommendations', 5);
+const hotCache = createFeedCacheStore<HotMovie[]>('player-hot-recommendations', 6);
 
 /** 进行中的请求，避免开发模式 effect 双执行时重复回源 */
 let inFlight: Promise<HotMovie[]> | null = null;
@@ -64,7 +64,7 @@ async function fetchHot(): Promise<HotMovie[]> {
     SOURCES.map(async (source) => {
       try {
         const response = await fetch(
-          `/api/douban/recommend?v=5&type=${source.type}&tag=${encodeURIComponent('热门')}&sort=${source.sort}&page_limit=${PAGE_LIMIT}&page_start=0`
+          `/api/douban/recommend?v=6&type=${source.type}&tag=${encodeURIComponent('热门')}&sort=${source.sort}&page_limit=${PAGE_LIMIT}&page_start=0`
         );
         if (!response.ok) return [] as HotMovie[];
         const data = await response.json();
