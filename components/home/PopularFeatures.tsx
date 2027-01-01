@@ -73,9 +73,9 @@ const PAGE_LIMIT = 20;
  * 豆瓣信息流首屏缓存。
  * 刷新阈值 / 保留期 / 持久化实现统一在 lib/utils/feed-cache 中维护，
  * 调整刷新阈值、保留期或存储方式时需与其他信息流一起改。
- * version 4：海报改为直连豆瓣 CDN，旧的代理封面首屏缓存整体作废。
+ * version 5：海报统一改为站内图片代理，旧的直连海报首屏缓存整体作废。
  */
-const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 4);
+const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 5);
 
 /**
  * 各标签已加载内容的进程内快照。
@@ -110,8 +110,8 @@ function getQueryKey(queries: DoubanQuery[]): string {
 
 /** 构造单路查询地址：带 tag 时走旧版 tag 接口，否则走新版列表接口 */
 function buildQueryUrl(query: DoubanQuery, pageStart: number): string {
-  // v=3：封面改为直连豆瓣 CDN 后升级版本号，让 CDN 缓存的旧响应立即失效
-  const base = `/api/douban/recommend?v=3&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`;
+  // v=4：封面统一改为站内代理后升级版本号，让 CDN 缓存的旧响应立即失效
+  const base = `/api/douban/recommend?v=4&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`;
 
   if (query.tag) {
     // 旧版接口：type 决定 movie/tv，tag 支持「国漫」等地区化动画标签

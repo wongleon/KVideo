@@ -16,22 +16,12 @@ const RECENT_HOT_ENDPOINTS = new Set(['movie', 'tv']);
 /** 新版接口必须携带该 Referer，缺失会返回 400 */
 const RECENT_HOT_REFERER = 'https://movie.douban.com/tv/';
 /**
- * 不校验 Referer 的豆瓣图片域名。
- * img1 等部分域名对无 Referer 的请求直接返回 200，浏览器可以直连，
- * 无需经过边缘函数回源豆瓣（回源会被限流，海报平均要 8 秒才出来）。
+ * 豆瓣图片已全面校验 Referer：浏览器直连会返回 418/404，
+ * 统一走站内图片代理回源（代理会带上豆瓣 Referer 并轮询镜像域名）。
+ * v=4 用于隔离旧版直连/代理地址的边缘与浏览器缓存。
  */
-const DIRECT_IMAGE_HOST = 'img1.doubanio.com';
-
-/** 把豆瓣图片换到不校验 Referer 的域名，让浏览器直连 */
-function toDirectImageUrl(rawCover: string): string {
-  try {
-    const url = new URL(rawCover);
-    if (!/^img\d+\.doubanio\.com$/.test(url.hostname)) return rawCover;
-    url.hostname = DIRECT_IMAGE_HOST;
-    return url.toString();
-  } catch {
-    return rawCover;
-  }
+function buildProxyImageUrl(rawCover: string): string {
+  return `/api/douban/image?v=4&url=${encodeURIComponent(rawCover)}`;
 }
 
 function delay(ms: number): Promise<void> {
@@ -120,10 +110,8 @@ function mapRecentHotItem(item: RecentHotItem) {
   return {
     id,
     title: typeof item.title === 'string' ? item.title : '',
-    // 直连不校验 Referer 的图片域名，避免每张海报都经过边缘函数回源豆瓣
-    cover: rawCover ? toDirectImageUrl(rawCover) : '',
-    // 直连失败时回退到图片代理（代理会带上豆瓣 Referer）
-    fallbackCover: rawCover ? `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}` : '',
+    // 统一走站内图片代理：带豆瓣 Referer 回源，并命中边缘缓存
+    cover: rawCover ? buildProxyImageUrl(rawCover) : '',
     rate: ratingValue > 0 ? String(ratingValue) : '',
     url: `https://movie.douban.com/subject/${id}/`,
     episodes_info: typeof item.episodes_info === 'string' ? item.episodes_info : '',
@@ -237,8 +225,7 @@ export async function GET(request: Request) {
     const subjects = Array.isArray(data.subjects) ? data.subjects : [];
     const hasSubjects = subjects.length > 0;
 
-    // 转换图片链接：与新版接口保持一致，海报直连不校验 Referer 的豆瓣图片域名，
-    // 避免每张图都经过边缘函数回源豆瓣（线上边缘节点跨境回源会被限流，海报出不来）
+    // 转换图片链接：与新版接口保持一致，海报统一走站内图片代理回源
     if (hasSubjects) {
       data.subjects = subjects.map((item: Record<string, unknown>) => {
         const rawCover = typeof item.cover === 'string' ? item.cover : '';
@@ -246,9 +233,7 @@ export async function GET(request: Request) {
 
         return {
           ...item,
-          cover: toDirectImageUrl(rawCover),
-          // 直连失败时回退到图片代理（代理会带上豆瓣 Referer）
-          fallbackCover: `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}`,
+          cover: buildProxyImageUrl(rawCover),
         };
       });
     }

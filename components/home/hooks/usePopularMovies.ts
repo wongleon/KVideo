@@ -24,7 +24,7 @@ export function usePopularMovies(selectedTag: string, tags: any[], contentType: 
         try {
             const tagValue = tags.find(t => t.id === tag)?.value || '热门';
             const response = await fetch(
-                `/api/douban/recommend?type=${contentType}&tag=${encodeURIComponent(tagValue)}&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`
+                `/api/douban/recommend?v=4&type=${contentType}&tag=${encodeURIComponent(tagValue)}&page_limit=${PAGE_LIMIT}&page_start=${pageStart}`
             );
 
             if (!response.ok) throw new Error('Failed to fetch');
