@@ -18,10 +18,11 @@ const RECENT_HOT_REFERER = 'https://movie.douban.com/tv/';
 /**
  * 豆瓣图片已全面校验 Referer：浏览器直连会返回 418/404，
  * 统一走站内图片代理回源（代理会带上豆瓣 Referer 并轮询镜像域名）。
- * v=4 用于隔离旧版直连/代理地址的边缘与浏览器缓存。
+ * 沿用 v=3：该 URL 与旧版 fallbackCover 完全一致，可直接复用已经预热的
+ * 边缘/浏览器图片缓存，避免升版本导致全站海报冷缓存回源被豆瓣限流。
  */
 function buildProxyImageUrl(rawCover: string): string {
-  return `/api/douban/image?v=4&url=${encodeURIComponent(rawCover)}`;
+  return `/api/douban/image?v=3&url=${encodeURIComponent(rawCover)}`;
 }
 
 function delay(ms: number): Promise<void> {

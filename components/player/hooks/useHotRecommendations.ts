@@ -46,9 +46,9 @@ const CACHE_KEY = SOURCES.map((source) => `${source.type}:${source.sort}`).join(
 
 /**
  * 与首页 firstPageCache 同款持久化缓存。
- * 版本号递增让旧缓存中的直连图片地址整体作废，避免继续触发无效的直连请求
+ * 版本号递增让旧缓存中的图片地址整体作废，避免继续指向失效的缓存键
  */
-const hotCache = createFeedCacheStore<HotMovie[]>('player-hot-recommendations', 3);
+const hotCache = createFeedCacheStore<HotMovie[]>('player-hot-recommendations', 4);
 
 /** 进行中的请求，避免开发模式 effect 双执行时重复回源 */
 let inFlight: Promise<HotMovie[]> | null = null;

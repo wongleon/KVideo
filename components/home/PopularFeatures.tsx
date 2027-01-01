@@ -73,9 +73,9 @@ const PAGE_LIMIT = 20;
  * 豆瓣信息流首屏缓存。
  * 刷新阈值 / 保留期 / 持久化实现统一在 lib/utils/feed-cache 中维护，
  * 调整刷新阈值、保留期或存储方式时需与其他信息流一起改。
- * version 5：海报统一改为站内图片代理，旧的直连海报首屏缓存整体作废。
+ * version 6：海报统一改为站内图片代理并沿用 v=3 代理地址，旧缓存整体作废。
  */
-const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 5);
+const firstPageCache = createFeedCacheStore<DoubanMovie[]>('douban-feed-first-page', 6);
 
 /**
  * 各标签已加载内容的进程内快照。
