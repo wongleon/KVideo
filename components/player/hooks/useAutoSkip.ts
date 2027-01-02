@@ -3,6 +3,14 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { usePlayerSettings } from './usePlayerSettings';
 
+/** 当前剧生效的跳过片头/片尾设置 */
+export interface ShowSkipOverride {
+    autoSkipIntro: boolean;
+    skipIntroSeconds: number;
+    autoSkipOutro: boolean;
+    skipOutroSeconds: number;
+}
+
 interface UseAutoSkipProps {
     videoRef: React.RefObject<HTMLVideoElement | null>;
     src: string;
@@ -14,6 +22,8 @@ interface UseAutoSkipProps {
     currentEpisodeIndex?: number;
     onNextEpisode?: () => void;
     isReversed?: boolean;
+    /** 当前剧的跳过设置，存在时优先于全局设置 */
+    skipOverride?: ShowSkipOverride | null;
 }
 
 /**
@@ -34,14 +44,21 @@ export function useAutoSkip({
     onNextEpisode,
     isReversed = false,
     src,
+    skipOverride = null,
 }: UseAutoSkipProps) {
     const {
         autoNextEpisode,
-        autoSkipIntro,
-        skipIntroSeconds,
-        autoSkipOutro,
-        skipOutroSeconds,
+        autoSkipIntro: globalAutoSkipIntro,
+        skipIntroSeconds: globalSkipIntroSeconds,
+        autoSkipOutro: globalAutoSkipOutro,
+        skipOutroSeconds: globalSkipOutroSeconds,
     } = usePlayerSettings(isPremium);
+
+    // 当前剧的跳过设置优先于全局设置，避免影响其他剧
+    const autoSkipIntro = skipOverride ? skipOverride.autoSkipIntro : globalAutoSkipIntro;
+    const skipIntroSeconds = skipOverride ? skipOverride.skipIntroSeconds : globalSkipIntroSeconds;
+    const autoSkipOutro = skipOverride ? skipOverride.autoSkipOutro : globalAutoSkipOutro;
+    const skipOutroSeconds = skipOverride ? skipOverride.skipOutroSeconds : globalSkipOutroSeconds;
 
     // Track if we've already skipped intro for this video session
     const hasSkippedIntroRef = useRef(false);

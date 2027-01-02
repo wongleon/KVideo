@@ -11,6 +11,11 @@ import { useVideoResolution } from './hooks/useVideoResolution';
 import { isIosStandaloneWebApp } from './hooks/desktop/useFullscreenControls';
 import { DesktopControlsWrapper } from './desktop/DesktopControlsWrapper';
 import { DesktopOverlayWrapper } from './desktop/DesktopOverlayWrapper';
+import { SkipSettingsDrawer } from './desktop/SkipSettingsDrawer';
+import { SpeedSettingsDrawer } from './desktop/SpeedSettingsDrawer';
+import { EpisodeSettingsDrawer } from './desktop/EpisodeSettingsDrawer';
+import { SourceSettingsDrawer } from './desktop/SourceSettingsDrawer';
+import type { SourceInfo } from './EpisodeList';
 import { DanmakuCanvas } from './DanmakuCanvas';
 import { usePlayerSettings } from './hooks/usePlayerSettings';
 import { useDanmaku } from './hooks/useDanmaku';
@@ -24,6 +29,10 @@ import './web-fullscreen.css';
 type WebFullscreenSize = 'full' | 'large' | 'focused';
 
 const WEB_FULLSCREEN_SIZE_KEY = 'kvideo-web-fullscreen-size';
+// 按剧缓存跳过片头/片尾设置的本地存储 key
+const SHOW_SKIP_SETTINGS_STORAGE_KEY = 'kvideo-show-skip-settings';
+// 播放速度可选档位
+const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const WEB_FULLSCREEN_SIZE_ORDER: WebFullscreenSize[] = ['full', 'large', 'focused'];
 const WEB_FULLSCREEN_SCALE: Record<WebFullscreenSize, number> = {
   full: 1,
@@ -34,6 +43,59 @@ const WEB_FULLSCREEN_SCALE: Record<WebFullscreenSize, number> = {
 interface ViewportMetrics {
   width: number;
   height: number;
+}
+
+/** 单部剧的跳过片头/片尾设置 */
+interface ShowSkipSettings {
+  skipIntroSeconds: number;
+  skipOutroSeconds: number;
+}
+
+/** 规范化跳过秒数到 0-600 的整数 */
+function clampSkipSeconds(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(600, Math.round(value)));
+}
+
+/** 读取所有剧的跳过设置缓存 */
+function readShowSkipSettingsMap(): Record<string, ShowSkipSettings> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(SHOW_SKIP_SETTINGS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? parsed as Record<string, ShowSkipSettings>
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** 读取指定剧的跳过设置缓存，没有缓存时返回 null */
+function readShowSkipSettings(showKey: string): ShowSkipSettings | null {
+  if (!showKey) return null;
+  const saved = readShowSkipSettingsMap()[showKey];
+  if (!saved || typeof saved !== 'object') return null;
+  return {
+    skipIntroSeconds: clampSkipSeconds(Number(saved.skipIntroSeconds)),
+    skipOutroSeconds: clampSkipSeconds(Number(saved.skipOutroSeconds)),
+  };
+}
+
+/** 写入指定剧的跳过设置缓存，不同剧使用不同的缓存条目 */
+function writeShowSkipSettings(showKey: string, settings: ShowSkipSettings): void {
+  if (!showKey || typeof window === 'undefined') return;
+  try {
+    const map = readShowSkipSettingsMap();
+    map[showKey] = {
+      skipIntroSeconds: clampSkipSeconds(settings.skipIntroSeconds),
+      skipOutroSeconds: clampSkipSeconds(settings.skipOutroSeconds),
+    };
+    localStorage.setItem(SHOW_SKIP_SETTINGS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // 本地存储不可用时忽略
+  }
 }
 
 type LegacyInlineVideoProps = React.VideoHTMLAttributes<HTMLVideoElement> & {
@@ -102,6 +164,7 @@ function readViewportMetrics(): ViewportMetrics {
 
 interface DesktopVideoPlayerProps {
   src: string;
+  videoId?: string;
   poster?: string;
   onError?: (error: string) => void;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
@@ -118,12 +181,19 @@ interface DesktopVideoPlayerProps {
   videoTitle?: string;
   episodeName?: string;
   isPremium?: boolean;
+  // 全屏抽屉：选集与换源
+  episodes?: Array<{ name?: string; url: string }> | null;
+  onEpisodeSelect?: (index: number) => void;
+  sources?: SourceInfo[];
+  currentSource?: string;
+  onSourceChange?: (source: SourceInfo) => void;
   // Resolution callback
   onResolutionDetected?: (info: import('./hooks/useVideoResolution').VideoResolutionInfo) => void;
 }
 
 export function DesktopVideoPlayer({
   src,
+  videoId,
   poster,
   onError,
   onTimeUpdate,
@@ -137,10 +207,50 @@ export function DesktopVideoPlayer({
   videoTitle = '',
   episodeName = '',
   isPremium = false,
+  episodes = null,
+  onEpisodeSelect,
+  sources,
+  currentSource,
+  onSourceChange,
   onResolutionDetected,
 }: DesktopVideoPlayerProps) {
   const { refs, data, actions } = useDesktopPlayerState();
-  const { fullscreenType: settingsFullscreenType } = usePlayerSettings(isPremium);
+  const {
+    fullscreenType: settingsFullscreenType,
+    autoSkipIntro: settingsAutoSkipIntro,
+    skipIntroSeconds: settingsSkipIntroSeconds,
+    autoSkipOutro: settingsAutoSkipOutro,
+    skipOutroSeconds: settingsSkipOutroSeconds,
+  } = usePlayerSettings(isPremium);
+
+  // 以规范化剧名作为跨源稳定的剧标识，换源后仍沿用同一份跳过设置，不同剧互不影响
+  const normalizedShowTitle = videoTitle.trim().toLowerCase().replace(/\s+/g, '');
+  const showKey = normalizedShowTitle ? `title:${normalizedShowTitle}` : videoId ? `id:${videoId}` : '';
+  const readCurrentShowSkipSettings = React.useCallback(() => {
+    const direct = readShowSkipSettings(showKey);
+    if (direct) return direct;
+    // 兼容旧缓存：此前按源视频 ID 或未规范化的标题存储
+    const legacyKeys = [
+      videoId ? `id:${videoId}` : '',
+      videoTitle ? `title:${videoTitle}` : '',
+    ].filter((key) => key && key !== showKey);
+    for (const legacyKey of legacyKeys) {
+      const legacy = readShowSkipSettings(legacyKey);
+      if (legacy) {
+        writeShowSkipSettings(showKey, legacy);
+        return legacy;
+      }
+    }
+    return null;
+  }, [showKey, videoId, videoTitle]);
+  const [showSkipCache, setShowSkipCache] = React.useState<{ showKey: string; settings: ShowSkipSettings } | null>(() => {
+    const saved = readCurrentShowSkipSettings();
+    return saved ? { showKey, settings: saved } : null;
+  });
+  // 切换剧的当次渲染直接读取新剧缓存，避免短暂回退到全局设置
+  const activeShowSkipSettings = showSkipCache?.showKey === showKey
+    ? showSkipCache.settings
+    : readCurrentShowSkipSettings();
   const isIOS = useIsIOS();
   const isMobile = useIsMobile();
   const [viewportMetrics, setViewportMetrics] = React.useState<ViewportMetrics>(() => readViewportMetrics());
@@ -323,6 +433,73 @@ export function DesktopVideoPlayer({
     seekStepSeconds,
   });
 
+  // 切换剧后加载该剧的缓存跳过设置并关闭抽屉；同一部剧切集/换源时保留设置
+  React.useEffect(() => {
+    setShowSkipCache((prev) => {
+      if (prev?.showKey === showKey) return prev;
+      const saved = readCurrentShowSkipSettings();
+      return saved ? { showKey, settings: saved } : null;
+    });
+    actions.setShowSkipDrawer(false);
+  }, [showKey, readCurrentShowSkipSettings, actions]);
+
+  // 退出网页全屏时关闭抽屉
+  React.useEffect(() => {
+    if (data.fullscreenMode !== 'window') {
+      actions.setShowSkipDrawer(false);
+    }
+  }, [data.fullscreenMode, actions]);
+
+  // 退出全屏时关闭全屏抽屉
+  React.useEffect(() => {
+    if (data.fullscreenMode === 'none') {
+      actions.setShowSpeedMenu(false);
+      actions.setShowEpisodeDrawer(false);
+      actions.setShowSourceDrawer(false);
+    }
+  }, [data.fullscreenMode, actions]);
+
+  const activeSkipOverride = React.useMemo(() => {
+    if (!activeShowSkipSettings) return null;
+    return {
+      autoSkipIntro: activeShowSkipSettings.skipIntroSeconds > 0,
+      skipIntroSeconds: activeShowSkipSettings.skipIntroSeconds,
+      autoSkipOutro: activeShowSkipSettings.skipOutroSeconds > 0,
+      skipOutroSeconds: activeShowSkipSettings.skipOutroSeconds,
+    };
+  }, [activeShowSkipSettings]);
+
+  // 抽屉展示：该剧未单独设置时回退到全局跳过设置（开关关闭视为 0 秒）
+  const drawerSkipIntroSeconds = activeShowSkipSettings
+    ? activeShowSkipSettings.skipIntroSeconds
+    : (settingsAutoSkipIntro ? settingsSkipIntroSeconds : 0);
+  const drawerSkipOutroSeconds = activeShowSkipSettings
+    ? activeShowSkipSettings.skipOutroSeconds
+    : (settingsAutoSkipOutro ? settingsSkipOutroSeconds : 0);
+
+  // 保存当前剧的跳过设置到本地缓存，不修改全局设置
+  const saveShowSkip = React.useCallback((partial: Partial<ShowSkipSettings>) => {
+    const base = activeShowSkipSettings ?? {
+      skipIntroSeconds: settingsAutoSkipIntro ? settingsSkipIntroSeconds : 0,
+      skipOutroSeconds: settingsAutoSkipOutro ? settingsSkipOutroSeconds : 0,
+    };
+    const next = { ...base, ...partial };
+    writeShowSkipSettings(showKey, next);
+    setShowSkipCache({ showKey, settings: next });
+  }, [activeShowSkipSettings, showKey, settingsAutoSkipIntro, settingsSkipIntroSeconds, settingsAutoSkipOutro, settingsSkipOutroSeconds]);
+
+  const handleSkipIntroChange = React.useCallback((seconds: number) => {
+    saveShowSkip({ skipIntroSeconds: Math.max(0, Math.min(600, Math.round(seconds))) });
+  }, [saveShowSkip]);
+
+  const handleSkipOutroChange = React.useCallback((seconds: number) => {
+    saveShowSkip({ skipOutroSeconds: Math.max(0, Math.min(600, Math.round(seconds))) });
+  }, [saveShowSkip]);
+
+  const closeSkipDrawer = React.useCallback(() => {
+    actions.setShowSkipDrawer(false);
+  }, [actions]);
+
   // Auto-skip intro/outro and auto-next episode
   const { isTransitioningToNextEpisode } = useAutoSkip({
     videoRef,
@@ -335,6 +512,7 @@ export function DesktopVideoPlayer({
     onNextEpisode,
     isReversed,
     src,
+    skipOverride: activeSkipOverride,
   });
 
   // 倍速播放时缓冲不足则逐档降速，避免长时间转圈
@@ -400,7 +578,7 @@ export function DesktopVideoPlayer({
     isFullscreen: data.isFullscreen,
     isPlaying: data.isPlaying,
     showControls: data.showControls,
-    hasInteractiveOverlay: data.showSpeedMenu || data.showMoreMenu || data.showVolumeBar,
+    hasInteractiveOverlay: data.showSpeedMenu || data.showMoreMenu || data.showVolumeBar || data.showSkipDrawer || data.showEpisodeDrawer || data.showSourceDrawer,
   });
 
   const containerStyle = React.useMemo<React.CSSProperties>(() => ({
@@ -570,15 +748,81 @@ export function DesktopVideoPlayer({
               data={data}
               logic={logic}
               refs={refs}
-              onToggleSpeedMenu={() => actions.setShowSpeedMenu(!data.showSpeedMenu)}
+              onToggleSpeedMenu={() => {
+                actions.setShowSpeedMenu(!data.showSpeedMenu);
+                actions.setShowSkipDrawer(false);
+                actions.setShowEpisodeDrawer(false);
+                actions.setShowSourceDrawer(false);
+              }}
               isRotated={shouldForceLandscape}
               hasNextEpisode={hasNextEpisode}
               showNextEpisode={showNextEpisode}
               onNextEpisode={onNextEpisode}
+              onToggleSkipDrawer={() => {
+                actions.setShowSkipDrawer(!data.showSkipDrawer);
+                actions.setShowSpeedMenu(false);
+                actions.setShowEpisodeDrawer(false);
+                actions.setShowSourceDrawer(false);
+              }}
+              onToggleEpisodeDrawer={() => {
+                actions.setShowEpisodeDrawer(!data.showEpisodeDrawer);
+                actions.setShowSpeedMenu(false);
+                actions.setShowSkipDrawer(false);
+                actions.setShowSourceDrawer(false);
+              }}
+              onToggleSourceDrawer={() => {
+                actions.setShowSourceDrawer(!data.showSourceDrawer);
+                actions.setShowSpeedMenu(false);
+                actions.setShowSkipDrawer(false);
+                actions.setShowEpisodeDrawer(false);
+              }}
+              hasEpisodes={(episodes?.length ?? 0) > 0}
+              hasSources={(sources?.length ?? 0) > 1}
             />
           </div>
         </div>
       </div>
+
+      {/* 选集设置抽屉：全屏时点击选集按钮从右侧唤出 */}
+      <EpisodeSettingsDrawer
+        open={data.showEpisodeDrawer}
+        onClose={() => actions.setShowEpisodeDrawer(false)}
+        episodes={episodes ?? []}
+        currentEpisodeIndex={currentEpisodeIndex}
+        isReversed={isReversed}
+        onSelect={(index) => onEpisodeSelect?.(index)}
+      />
+
+      {/* 换源设置抽屉：全屏时点击换源按钮从右侧唤出 */}
+      <SourceSettingsDrawer
+        open={data.showSourceDrawer}
+        onClose={() => actions.setShowSourceDrawer(false)}
+        sources={sources ?? []}
+        currentSource={currentSource}
+        currentSourceVideoId={videoId}
+        onSourceChange={(source) => onSourceChange?.(source)}
+      />
+
+      {/* 播放速度设置抽屉：全屏时点击倍速按钮从右侧唤出 */}
+      <SpeedSettingsDrawer
+        open={data.showSpeedMenu}
+        onClose={() => actions.setShowSpeedMenu(false)}
+        playbackRate={data.playbackRate}
+        speeds={PLAYBACK_SPEEDS}
+        onSpeedChange={logic.changePlaybackSpeed}
+      />
+
+      {/* 片头/片尾设置抽屉：网页全屏时从右侧唤出 */}
+      {data.fullscreenMode === 'window' && (
+        <SkipSettingsDrawer
+          open={data.showSkipDrawer}
+          onClose={closeSkipDrawer}
+          skipIntroSeconds={drawerSkipIntroSeconds}
+          skipOutroSeconds={drawerSkipOutroSeconds}
+          onSkipIntroChange={handleSkipIntroChange}
+          onSkipOutroChange={handleSkipOutroChange}
+        />
+      )}
     </div>
   );
 }

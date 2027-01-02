@@ -118,3 +118,8 @@
 .animate-backdrop-fade-in {
     animation: backdrop-fade-in 0.25s ease-out;
 }
+
+/* 播放器右侧抽屉：从右侧滑入 */
+.animate-drawer-slide-in {
+    animation: slideInRight 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+}

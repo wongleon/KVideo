@@ -1,10 +1,12 @@
 'use client';
 
 import { DesktopVideoPlayer } from './DesktopVideoPlayer';
+import type { SourceInfo } from './EpisodeList';
 
 
 interface CustomVideoPlayerProps {
   src: string;
+  videoId?: string;
   poster?: string;
   onError?: (error: string) => void;
   onTimeUpdate?: (currentTime: number, duration: number) => void;
@@ -21,6 +23,12 @@ interface CustomVideoPlayerProps {
   videoTitle?: string;
   episodeName?: string;
   isPremium?: boolean;
+  // 全屏抽屉：选集与换源
+  episodes?: Array<{ name?: string; url: string }> | null;
+  onEpisodeSelect?: (index: number) => void;
+  sources?: SourceInfo[];
+  currentSource?: string;
+  onSourceChange?: (source: SourceInfo) => void;
   // Resolution callback
   onResolutionDetected?: (info: import('./hooks/useVideoResolution').VideoResolutionInfo) => void;
 }

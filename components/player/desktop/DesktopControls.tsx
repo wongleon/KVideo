@@ -53,6 +53,16 @@ interface DesktopControlsProps {
     hasNextEpisode?: boolean;
     showNextEpisode?: boolean;
     onNextEpisode?: () => void;
+    /** 网页全屏时展示片头/片尾设置 */
+    showSkipDrawer: boolean;
+    onToggleSkipDrawer: () => void;
+    /** 全屏时展示选集/换源抽屉入口 */
+    showEpisodeDrawer: boolean;
+    onToggleEpisodeDrawer: () => void;
+    hasEpisodes: boolean;
+    showSourceDrawer: boolean;
+    onToggleSourceDrawer: () => void;
+    hasSources: boolean;
 }
 
 export function DesktopControls(props: DesktopControlsProps) {

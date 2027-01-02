@@ -5,6 +5,9 @@ interface UseControlsVisibilityProps {
     showControls: boolean;
     showSpeedMenu: boolean;
     showMoreMenu: boolean;
+    showSkipDrawer: boolean;
+    showEpisodeDrawer: boolean;
+    showSourceDrawer: boolean;
     setShowControls: (show: boolean) => void;
     setShowSpeedMenu: (show: boolean) => void;
     setShowMoreMenu: (show: boolean) => void;
@@ -18,6 +21,9 @@ export function useControlsVisibility({
     showControls,
     showSpeedMenu,
     showMoreMenu,
+    showSkipDrawer,
+    showEpisodeDrawer,
+    showSourceDrawer,
     setShowControls,
     setShowSpeedMenu,
     setShowMoreMenu,
@@ -31,11 +37,11 @@ export function useControlsVisibility({
             clearTimeout(controlsTimeoutRef.current);
         }
         controlsTimeoutRef.current = setTimeout(() => {
-            if (isPlaying && !showSpeedMenu && !showMoreMenu) {
+            if (isPlaying && !showSpeedMenu && !showMoreMenu && !showSkipDrawer && !showEpisodeDrawer && !showSourceDrawer) {
                 setShowControls(false);
             }
         }, 3000);
-    }, [isPlaying, showSpeedMenu, showMoreMenu, setShowControls, controlsTimeoutRef]);
+    }, [isPlaying, showSpeedMenu, showMoreMenu, showSkipDrawer, showEpisodeDrawer, showSourceDrawer, setShowControls, controlsTimeoutRef]);
 
     // Force controls to show when paused
     useEffect(() => {
@@ -51,7 +57,7 @@ export function useControlsVisibility({
     }, [isPlaying, setShowControls, hideControls, controlsTimeoutRef]);
 
     useEffect(() => {
-        if (!isPlaying || showSpeedMenu || showMoreMenu) {
+        if (!isPlaying || showSpeedMenu || showMoreMenu || showSkipDrawer || showEpisodeDrawer || showSourceDrawer) {
             if (controlsTimeoutRef.current) {
                 clearTimeout(controlsTimeoutRef.current);
             }
@@ -65,7 +71,7 @@ export function useControlsVisibility({
                 clearTimeout(controlsTimeoutRef.current);
             }
         };
-    }, [isPlaying, showSpeedMenu, setShowControls, controlsTimeoutRef]);
+    }, [isPlaying, showSpeedMenu, showMoreMenu, showSkipDrawer, showEpisodeDrawer, showSourceDrawer, setShowControls, controlsTimeoutRef]);
 
     const handleMouseMove = useCallback(() => {
         if (mouseMoveThrottleRef.current) return;
@@ -79,9 +85,13 @@ export function useControlsVisibility({
         }
         if (isPlaying && controlsTimeoutRef.current) {
             clearTimeout(controlsTimeoutRef.current);
-            controlsTimeoutRef.current = setTimeout(() => setShowControls(false), 3000);
+            controlsTimeoutRef.current = setTimeout(() => {
+                if (!showSkipDrawer && !showSpeedMenu && !showEpisodeDrawer && !showSourceDrawer) {
+                    setShowControls(false);
+                }
+            }, 3000);
         }
-    }, [showControls, isPlaying, setShowControls, controlsTimeoutRef, mouseMoveThrottleRef]);
+    }, [showControls, isPlaying, showSkipDrawer, showSpeedMenu, showEpisodeDrawer, showSourceDrawer, setShowControls, controlsTimeoutRef, mouseMoveThrottleRef]);
 
     const startSpeedMenuTimeout = useCallback(() => {
         if (speedMenuTimeoutRef.current) {
@@ -98,14 +108,7 @@ export function useControlsVisibility({
         }
     }, [speedMenuTimeoutRef]);
 
-    useEffect(() => {
-        if (showSpeedMenu) {
-            startSpeedMenuTimeout();
-        } else {
-            clearSpeedMenuTimeout();
-        }
-        return () => clearSpeedMenuTimeout();
-    }, [showSpeedMenu, startSpeedMenuTimeout, clearSpeedMenuTimeout]);
+    // 播放速度已改为侧边抽屉，不再使用原下拉菜单的悬停自动关闭定时器
 
     const handleTouchToggleControls = useCallback(() => {
         if (showControls && isPlaying) {

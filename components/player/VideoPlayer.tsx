@@ -7,6 +7,7 @@ import { CustomVideoPlayer } from './CustomVideoPlayer';
 import { VideoPlayerError } from './VideoPlayerError';
 import { VideoPlayerEmpty } from './VideoPlayerEmpty';
 import { usePlayerSettings } from './hooks/usePlayerSettings';
+import type { SourceInfo } from './EpisodeList';
 
 interface VideoPlayerProps {
   playUrl: string;
@@ -21,6 +22,12 @@ interface VideoPlayerProps {
   // Danmaku props
   videoTitle?: string;
   episodeName?: string;
+  // 全屏抽屉：选集与换源
+  episodes?: Array<{ name?: string; url: string }> | null;
+  onEpisodeSelect?: (index: number) => void;
+  sources?: SourceInfo[];
+  currentSource?: string;
+  onSourceChange?: (source: SourceInfo) => void;
   // Expose current time to parent
   externalTimeRef?: React.MutableRefObject<number>;
   // Resolution callback
@@ -38,6 +45,11 @@ export function VideoPlayer({
   isPremium = false,
   videoTitle,
   episodeName,
+  episodes,
+  onEpisodeSelect,
+  sources,
+  currentSource,
+  onSourceChange,
   externalTimeRef,
   onResolutionDetected,
 }: VideoPlayerProps) {
@@ -209,6 +221,7 @@ export function VideoPlayer({
           // 代理模式或重试次数变化时重挂载；切换视频源保持播放器实例，只重新加载视频流
           key={`${effectiveUseProxy ? 'proxy' : 'direct'}-${retryCount}`}
           src={finalPlayUrl}
+          videoId={videoId}
           onError={handleVideoError}
           onTimeUpdate={handleTimeUpdate}
           initialTime={getSavedProgress()}
@@ -221,6 +234,11 @@ export function VideoPlayer({
           videoTitle={videoTitle}
           episodeName={episodeName}
           isPremium={isPremium}
+          episodes={episodes}
+          onEpisodeSelect={onEpisodeSelect}
+          sources={sources}
+          currentSource={currentSource}
+          onSourceChange={onSourceChange}
           onResolutionDetected={onResolutionDetected}
         />
       )}

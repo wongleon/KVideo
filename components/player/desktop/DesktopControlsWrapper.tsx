@@ -16,9 +16,31 @@ interface DesktopControlsWrapperProps {
     /** 是否显示「下一集」按钮（全屏，或移动端始终显示） */
     showNextEpisode?: boolean;
     onNextEpisode?: () => void;
+    /** 网页全屏时展示片头/片尾设置 */
+    onToggleSkipDrawer: () => void;
+    /** 全屏时展示选集/换源抽屉入口 */
+    onToggleEpisodeDrawer: () => void;
+    onToggleSourceDrawer: () => void;
+    hasEpisodes: boolean;
+    hasSources: boolean;
 }
 
-export function DesktopControlsWrapper({ src, data, logic, refs, onToggleSpeedMenu, isRotated = false, hasNextEpisode = false, showNextEpisode = false, onNextEpisode }: DesktopControlsWrapperProps) {
+export function DesktopControlsWrapper({
+    src,
+    data,
+    logic,
+    refs,
+    onToggleSpeedMenu,
+    isRotated = false,
+    hasNextEpisode = false,
+    showNextEpisode = false,
+    onNextEpisode,
+    onToggleSkipDrawer,
+    onToggleEpisodeDrawer,
+    onToggleSourceDrawer,
+    hasEpisodes,
+    hasSources,
+}: DesktopControlsWrapperProps) {
     const {
         isPlaying,
         currentTime,
@@ -108,6 +130,14 @@ export function DesktopControlsWrapper({ src, data, logic, refs, onToggleSpeedMe
             hasNextEpisode={hasNextEpisode}
             showNextEpisode={showNextEpisode}
             onNextEpisode={onNextEpisode}
+            showSkipDrawer={data.showSkipDrawer}
+            onToggleSkipDrawer={onToggleSkipDrawer}
+            showEpisodeDrawer={data.showEpisodeDrawer}
+            onToggleEpisodeDrawer={onToggleEpisodeDrawer}
+            hasEpisodes={hasEpisodes}
+            showSourceDrawer={data.showSourceDrawer}
+            onToggleSourceDrawer={onToggleSourceDrawer}
+            hasSources={hasSources}
         />
     );
 }

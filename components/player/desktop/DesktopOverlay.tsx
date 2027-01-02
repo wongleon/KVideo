@@ -1,8 +1,6 @@
 import React from 'react';
 import { Icons } from '@/components/ui/Icon';
 
-import { DesktopMoreMenu } from './DesktopMoreMenu';
-
 interface DesktopOverlayProps {
     isLoading: boolean;
     isTransitioningToNextEpisode?: boolean;
@@ -67,13 +65,6 @@ export function DesktopOverlay({
     onSkipForward,
     onSkipBackward,
     showControls,
-    showMoreMenu,
-    isPremium = false,
-    isProxied,
-    onToggleMoreMenu,
-    onMoreMenuMouseEnter,
-    onMoreMenuMouseLeave,
-    onCopyLink,
     seekStepSeconds,
     isPiPSupported,
     onTogglePictureInPicture,
@@ -83,10 +74,6 @@ export function DesktopOverlay({
     onShowAirPlayMenu,
     isWebFullscreen,
     onToggleWebFullscreen,
-    webFullscreenSize,
-    onCycleWebFullscreenSize,
-    containerRef,
-    isRotated = false,
     onBack,
     videoTitle = '',
     episodeName = '',
@@ -132,7 +119,7 @@ export function DesktopOverlay({
                 </div>
             )}
 
-            {/* Top Right Controls: 画中画 / 投屏（仅全屏） / 更多 */}
+            {/* Top Right Controls: 画中画 / 投屏 / 隔空播放 */}
             <div className={`player-edge-padding absolute right-0 ${isFullscreen ? 'top-8' : 'top-4'} z-40 flex items-center gap-2 transition-opacity duration-300 ${showControls ? 'opacity-100' : 'opacity-0'}`} style={{ pointerEvents: showControls ? 'auto' : 'none' }}>
                 {isPiPSupported && (
                     <button
@@ -145,7 +132,7 @@ export function DesktopOverlay({
                     </button>
                 )}
 
-                {isCastAvailable && isFullscreen && (
+                {isCastAvailable && (
                     <button
                         onClick={onShowCastMenu}
                         aria-label="投屏"
@@ -167,19 +154,6 @@ export function DesktopOverlay({
                     </button>
                 )}
 
-                <DesktopMoreMenu
-                    showMoreMenu={showMoreMenu}
-                    isPremium={isPremium}
-                    isProxied={isProxied}
-                    onToggleMoreMenu={onToggleMoreMenu}
-                    onMouseEnter={onMoreMenuMouseEnter}
-                    onMouseLeave={onMoreMenuMouseLeave}
-                    onCopyLink={onCopyLink}
-                    webFullscreenSize={webFullscreenSize}
-                    onCycleWebFullscreenSize={onCycleWebFullscreenSize}
-                    containerRef={containerRef}
-                    isRotated={isRotated}
-                />
             </div>
 
             {/* Loading Spinner - Glass Effect */}

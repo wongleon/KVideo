@@ -64,6 +64,9 @@ export function useDesktopPlayerState() {
     const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [showToast, setShowToast] = useState(false);
     const [showMoreMenu, setShowMoreMenu] = useState(false);
+    const [showSkipDrawer, setShowSkipDrawer] = useState(false);
+    const [showEpisodeDrawer, setShowEpisodeDrawer] = useState(false);
+    const [showSourceDrawer, setShowSourceDrawer] = useState(false);
 
     const refs = useMemo(() => ({
         videoRef,
@@ -108,14 +111,17 @@ export function useDesktopPlayerState() {
         showVolumeBar,
         toastMessage,
         showToast,
-        showMoreMenu
+        showMoreMenu,
+        showSkipDrawer,
+        showEpisodeDrawer,
+        showSourceDrawer
     }), [
         isPlaying, currentTime, duration, bufferedTime, volume, isMuted, isFullscreen, fullscreenMode,
         showControls, isLoading, playbackRate, showSpeedMenu, isPiPSupported,
         isAirPlaySupported, isCastAvailable, isCasting, skipForwardAmount,
         skipBackwardAmount, showSkipForwardIndicator, showSkipBackwardIndicator,
         isSkipForwardAnimatingOut, isSkipBackwardAnimatingOut, showVolumeBar,
-        toastMessage, showToast, showMoreMenu
+        toastMessage, showToast, showMoreMenu, showSkipDrawer, showEpisodeDrawer, showSourceDrawer
     ]);
 
     const actions = useMemo(() => ({
@@ -144,7 +150,10 @@ export function useDesktopPlayerState() {
         setShowVolumeBar,
         setToastMessage,
         setShowToast,
-        setShowMoreMenu
+        setShowMoreMenu,
+        setShowSkipDrawer,
+        setShowEpisodeDrawer,
+        setShowSourceDrawer
     }), []); // All setters from useState are stable
 
     return { refs, data, actions };

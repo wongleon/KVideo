@@ -63,7 +63,10 @@ export function useDesktopPlayerLogic({
         skipBackwardAmount,
         showSkipForwardIndicator,
         showSkipBackwardIndicator,
-        showMoreMenu
+        showMoreMenu,
+        showSkipDrawer,
+        showEpisodeDrawer,
+        showSourceDrawer
     } = data;
 
     const {
@@ -136,7 +139,8 @@ export function useDesktopPlayerLogic({
     });
 
     const controlsVisibility = useControlsVisibility({
-        isPlaying, showControls, showSpeedMenu, showMoreMenu,
+        isPlaying, showControls, showSpeedMenu, showMoreMenu, showSkipDrawer,
+        showEpisodeDrawer, showSourceDrawer,
         setShowControls, setShowSpeedMenu, setShowMoreMenu,
         controlsTimeoutRef, speedMenuTimeoutRef, mouseMoveThrottleRef
     });

@@ -408,6 +408,33 @@ function PlayerContent() {
     });
   };
 
+  // 换源：保留当前集与播放进度，写回完整线路列表后跳转
+  const handleSourceChange = useCallback((newSource: SourceInfo) => {
+    const params = new URLSearchParams();
+    params.set('id', String(newSource.id));
+    params.set('source', newSource.source);
+    params.set('title', title || '');
+    // Preserve current episode index
+    params.set('episode', currentEpisode.toString());
+    // Preserve playback position for seamless source switch
+    if (playerTimeRef.current > 1) {
+      params.set('t', Math.floor(playerTimeRef.current).toString());
+    }
+    // Store all known sources using short gs key
+    const allSources = groupedSources.length > 0 ? groupedSources : [];
+    if (allSources.length > 1) {
+      const newKey = storeGroupedSources(allSources);
+      if (newKey) params.set('gs', newKey);
+    } else if (gsKey) {
+      params.set('gs', gsKey);
+    }
+    if (isPremium) {
+      params.set('premium', '1');
+    }
+    setCurrentSourceId(newSource.source);
+    router.replace(`/player?${params.toString()}`, { scroll: false });
+  }, [currentEpisode, gsKey, groupedSources, isPremium, router, title]);
+
   // Handle auto-next episode
   const handleNextEpisode = useCallback(() => {
     const episodes = videoData?.episodes;
@@ -474,6 +501,14 @@ function PlayerContent() {
                   isPremium={isPremium}
                   videoTitle={videoData?.vod_name || title || ''}
                   episodeName={videoData?.episodes?.[currentEpisode]?.name || ''}
+                  episodes={videoData?.episodes || null}
+                  onEpisodeSelect={(index) => {
+                    const episode = videoData?.episodes?.[index];
+                    if (episode) handleEpisodeClick(episode, index);
+                  }}
+                  sources={groupedSources}
+                  currentSource={currentSourceId || source || ''}
+                  onSourceChange={handleSourceChange}
                   externalTimeRef={playerTimeRef}
                   onResolutionDetected={handleResolutionDetected}
                 />
@@ -548,31 +583,7 @@ function PlayerContent() {
                     onSourceSectionCollapseChange={setIsSourceSectionCollapsed}
                     episodeSectionCollapsed={isEpisodeSectionCollapsed}
                     onEpisodeSectionCollapseChange={setIsEpisodeSectionCollapsed}
-                    onSourceChange={(newSource) => {
-                      const params = new URLSearchParams();
-                      params.set('id', String(newSource.id));
-                      params.set('source', newSource.source);
-                      params.set('title', title || '');
-                      // Preserve current episode index
-                      params.set('episode', currentEpisode.toString());
-                      // Preserve playback position for seamless source switch
-                      if (playerTimeRef.current > 1) {
-                        params.set('t', Math.floor(playerTimeRef.current).toString());
-                      }
-                      // Store all known sources using short gs key
-                      const allSources = groupedSources.length > 0 ? groupedSources : [];
-                      if (allSources.length > 1) {
-                        const newKey = storeGroupedSources(allSources);
-                        if (newKey) params.set('gs', newKey);
-                      } else if (gsKey) {
-                        params.set('gs', gsKey);
-                      }
-                      if (isPremium) {
-                        params.set('premium', '1');
-                      }
-                      setCurrentSourceId(newSource.source);
-                      router.replace(`/player?${params.toString()}`, { scroll: false });
-                    }}
+                    onSourceChange={handleSourceChange}
                 />
               </div>
             </div>

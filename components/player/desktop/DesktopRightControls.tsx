@@ -1,6 +1,5 @@
 import React from 'react';
 import { Icons } from '@/components/ui/Icon';
-import { DesktopSpeedMenu } from './DesktopSpeedMenu';
 
 
 
@@ -8,10 +7,8 @@ interface DesktopRightControlsProps {
     isNativeFullscreen: boolean;
     isWebFullscreen: boolean;
     isPiPSupported: boolean;
-    isCastAvailable: boolean;
     onToggleNativeFullscreen: () => void;
     onToggleWebFullscreen: () => void;
-    onShowCastMenu: () => void;
     // Speed menu
     showSpeedMenu: boolean;
     playbackRate: number;
@@ -22,58 +19,97 @@ interface DesktopRightControlsProps {
     onSpeedMenuMouseLeave: () => void;
     containerRef: React.RefObject<HTMLDivElement | null>;
     isRotated?: boolean;
+    /** 网页全屏时提供片头/片尾设置 */
+    showSkipDrawer: boolean;
+    onToggleSkipDrawer: () => void;
+    /** 全屏时提供选集/换源抽屉入口 */
+    showEpisodeDrawer: boolean;
+    onToggleEpisodeDrawer: () => void;
+    hasEpisodes: boolean;
+    showSourceDrawer: boolean;
+    onToggleSourceDrawer: () => void;
+    hasSources: boolean;
 }
 
 export function DesktopRightControls({
     isNativeFullscreen,
     isWebFullscreen,
-    isCastAvailable,
     onToggleNativeFullscreen,
     onToggleWebFullscreen,
-    onShowCastMenu,
     showSpeedMenu,
     playbackRate,
-    speeds,
     onToggleSpeedMenu,
-    onSpeedChange,
-    onSpeedMenuMouseEnter,
-    onSpeedMenuMouseLeave,
-    containerRef,
-    isRotated = false,
+    showSkipDrawer,
+    onToggleSkipDrawer,
+    showEpisodeDrawer,
+    onToggleEpisodeDrawer,
+    hasEpisodes,
+    showSourceDrawer,
+    onToggleSourceDrawer,
+    hasSources,
 }: DesktopRightControlsProps) {
-    // 是否处于任一全屏状态：全屏时投屏入口移到右上角
+    // 是否处于任一全屏状态：全屏时展示选集/换源/倍速等入口
     const isAnyFullscreen = isWebFullscreen || isNativeFullscreen;
 
     return (
         <div className="player-controls-right relative z-50 flex shrink-0 items-center gap-3">
-            {/* Google Cast - 非全屏时保留在控制条，全屏时移到右上角 */}
-            {
-                isCastAvailable && !isAnyFullscreen && (
-                    <button
-                        onClick={onShowCastMenu}
-                        className="btn-icon shrink-0"
-                        aria-label="投屏"
-                        title="投屏"
-                    >
-                        <Icons.Cast size={20} />
-                    </button>
-                )
-            }
+            {/* 片头/片尾：网页全屏时显示，位于播放速度按钮左侧 */}
+            {isWebFullscreen && (
+                <button
+                    onClick={onToggleSkipDrawer}
+                    className={`btn-icon shrink-0 gap-1 px-2.5 text-xs sm:text-sm font-medium ${showSkipDrawer ? 'bg-white/20' : ''}`}
+                    aria-label="片头/尾"
+                    aria-expanded={showSkipDrawer}
+                    title="片头/尾"
+                >
+                    <Icons.Film size={16} />
+                    <span>片头/尾</span>
+                </button>
+            )}
 
-            {/* Playback Speed */}
-            <div className="shrink-0">
-                <DesktopSpeedMenu
-                    showSpeedMenu={showSpeedMenu}
-                    playbackRate={playbackRate}
-                    speeds={speeds}
-                    onSpeedChange={onSpeedChange}
-                    onToggleSpeedMenu={onToggleSpeedMenu}
-                    onMouseEnter={onSpeedMenuMouseEnter}
-                    onMouseLeave={onSpeedMenuMouseLeave}
-                    containerRef={containerRef}
-                    isRotated={isRotated}
-                />
-            </div>
+            {/* 选集：仅全屏时显示，点击打开右侧抽屉 */}
+            {isAnyFullscreen && hasEpisodes && (
+                <button
+                    type="button"
+                    onClick={onToggleEpisodeDrawer}
+                    className={`btn-icon shrink-0 gap-1 px-2.5 text-xs sm:text-sm font-medium ${showEpisodeDrawer ? 'bg-white/20' : ''}`}
+                    aria-label="选集"
+                    aria-expanded={showEpisodeDrawer}
+                    title="选集"
+                >
+                    <Icons.List size={16} />
+                    <span>选集</span>
+                </button>
+            )}
+
+            {/* 换源：仅全屏时显示，点击打开右侧抽屉 */}
+            {isAnyFullscreen && hasSources && (
+                <button
+                    type="button"
+                    onClick={onToggleSourceDrawer}
+                    className={`btn-icon shrink-0 gap-1 px-2.5 text-xs sm:text-sm font-medium ${showSourceDrawer ? 'bg-white/20' : ''}`}
+                    aria-label="换源"
+                    aria-expanded={showSourceDrawer}
+                    title="换源"
+                >
+                    <Icons.Layers size={16} />
+                    <span>换源</span>
+                </button>
+            )}
+
+            {/* 播放速度：仅全屏时显示，点击打开右侧抽屉设置 */}
+            {isAnyFullscreen && (
+                <button
+                    type="button"
+                    onClick={onToggleSpeedMenu}
+                    className={`btn-icon shrink-0 text-sm sm:text-base font-medium ${showSpeedMenu ? 'bg-white/20' : ''}`}
+                    aria-label="播放速度"
+                    aria-expanded={showSpeedMenu}
+                    title="播放速度"
+                >
+                    {playbackRate}x
+                </button>
+            )}
 
             {/* Web Fullscreen / Native Fullscreen - 网页全屏时隐藏，通过返回按钮退出 */}
             {!isWebFullscreen && (
