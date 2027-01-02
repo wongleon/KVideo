@@ -510,6 +510,7 @@ function PlayerContent() {
                   sources={groupedSources}
                   currentSource={currentSourceId || source || ''}
                   onSourceChange={handleSourceChange}
+                  onToggleReverse={handleToggleReverse}
                   externalTimeRef={playerTimeRef}
                   onResolutionDetected={handleResolutionDetected}
                 />

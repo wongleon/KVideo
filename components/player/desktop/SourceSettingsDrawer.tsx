@@ -106,13 +106,12 @@ export function SourceSettingsDrawer({
                                         onClose();
                                     }}
                                     aria-current={active ? 'true' : undefined}
-                                    className={`flex items-center justify-between gap-2 rounded-[var(--radius-2xl)] border px-4 py-2.5 text-left text-sm font-medium transition-colors cursor-pointer ${active
+                                    className={`rounded-[var(--radius-2xl)] border px-4 py-2.5 text-center text-sm font-medium transition-colors cursor-pointer ${active
                                         ? 'border-white bg-white text-black'
                                         : 'border-white/15 bg-white/5 text-white hover:bg-white/10'
                                         }`}
                                 >
-                                    <span className="truncate">{item.sourceName || item.source}</span>
-                                    {active && <Icons.Check size={16} className="flex-shrink-0" />}
+                                    <span className="block truncate">{item.sourceName || item.source}</span>
                                 </button>
                             );
                         })}

@@ -29,6 +29,7 @@ interface CustomVideoPlayerProps {
   sources?: SourceInfo[];
   currentSource?: string;
   onSourceChange?: (source: SourceInfo) => void;
+  onToggleReverse?: (reversed: boolean) => void;
   // Resolution callback
   onResolutionDetected?: (info: import('./hooks/useVideoResolution').VideoResolutionInfo) => void;
 }

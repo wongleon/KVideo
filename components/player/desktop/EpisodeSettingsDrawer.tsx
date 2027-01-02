@@ -15,6 +15,8 @@ interface EpisodeSettingsDrawerProps {
     currentEpisodeIndex: number;
     isReversed?: boolean;
     onSelect: (index: number) => void;
+    /** 切换剧集排序（正序/倒序） */
+    onToggleReverse?: (reversed: boolean) => void;
 }
 
 /**
@@ -28,6 +30,7 @@ export function EpisodeSettingsDrawer({
     currentEpisodeIndex,
     isReversed = false,
     onSelect,
+    onToggleReverse,
 }: EpisodeSettingsDrawerProps) {
     // Esc 优先关闭抽屉，阻止继续冒泡触发退出全屏
     React.useEffect(() => {
@@ -77,6 +80,20 @@ export function EpisodeSettingsDrawer({
                     <div className="flex items-center gap-2">
                         <Icons.List size={18} className="text-white" />
                         <h2 className="text-base font-semibold text-white">选集</h2>
+                        {/* 排序切换图标：默认正序，点击切换正序/倒序 */}
+                        <button
+                            type="button"
+                            onClick={() => onToggleReverse?.(!isReversed)}
+                            aria-label={isReversed ? '当前倒序，点击切换为正序' : '当前正序，点击切换为倒序'}
+                            aria-pressed={isReversed}
+                            title={isReversed ? '倒序' : '正序'}
+                            className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${isReversed
+                                ? 'bg-white text-black'
+                                : 'text-white/60 hover:bg-white/10 hover:text-white'
+                                }`}
+                        >
+                            <Icons.ArrowUpDown size={16} />
+                        </button>
                     </div>
                     <button
                         type="button"

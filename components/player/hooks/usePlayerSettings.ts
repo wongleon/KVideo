@@ -55,6 +55,12 @@ function getPlayerSettingsSnapshot(isPremium: boolean, mediaProxyEnabled: boolea
     };
 }
 
+// 数组按内容比较：settingsStore 每次读取都会 JSON.parse 生成新数组引用，
+// 仅按引用比较会让非播放器相关设置变更也触发快照更新，进而重建 HLS 导致视频重载
+function stringArraysEqual(a: string[], b: string[]): boolean {
+    return a === b || (a.length === b.length && a.every((value, index) => value === b[index]));
+}
+
 function playerSettingsEqual(a: PlayerSettingsSnapshot, b: PlayerSettingsSnapshot): boolean {
     return (
         a.autoNextEpisode === b.autoNextEpisode &&
@@ -65,7 +71,7 @@ function playerSettingsEqual(a: PlayerSettingsSnapshot, b: PlayerSettingsSnapsho
         a.showModeIndicator === b.showModeIndicator &&
         a.adFilter === b.adFilter &&
         a.adFilterMode === b.adFilterMode &&
-        a.adKeywords === b.adKeywords &&
+        stringArraysEqual(a.adKeywords, b.adKeywords) &&
         a.fullscreenType === b.fullscreenType &&
         a.proxyMode === b.proxyMode &&
         a.danmakuEnabled === b.danmakuEnabled &&

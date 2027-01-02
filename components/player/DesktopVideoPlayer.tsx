@@ -51,10 +51,10 @@ interface ShowSkipSettings {
   skipOutroSeconds: number;
 }
 
-/** 规范化跳过秒数到 0-600 的整数 */
+/** 规范化跳过秒数到合法范围的整数（上限覆盖超长视频的一键设置） */
 function clampSkipSeconds(value: number): number {
   if (!Number.isFinite(value)) return 0;
-  return Math.max(0, Math.min(600, Math.round(value)));
+  return Math.max(0, Math.min(24 * 60 * 60, Math.round(value)));
 }
 
 /** 读取所有剧的跳过设置缓存 */
@@ -187,6 +187,7 @@ interface DesktopVideoPlayerProps {
   sources?: SourceInfo[];
   currentSource?: string;
   onSourceChange?: (source: SourceInfo) => void;
+  onToggleReverse?: (reversed: boolean) => void;
   // Resolution callback
   onResolutionDetected?: (info: import('./hooks/useVideoResolution').VideoResolutionInfo) => void;
 }
@@ -212,6 +213,7 @@ export function DesktopVideoPlayer({
   sources,
   currentSource,
   onSourceChange,
+  onToggleReverse,
   onResolutionDetected,
 }: DesktopVideoPlayerProps) {
   const { refs, data, actions } = useDesktopPlayerState();
@@ -489,11 +491,11 @@ export function DesktopVideoPlayer({
   }, [activeShowSkipSettings, showKey, settingsAutoSkipIntro, settingsSkipIntroSeconds, settingsAutoSkipOutro, settingsSkipOutroSeconds]);
 
   const handleSkipIntroChange = React.useCallback((seconds: number) => {
-    saveShowSkip({ skipIntroSeconds: Math.max(0, Math.min(600, Math.round(seconds))) });
+    saveShowSkip({ skipIntroSeconds: clampSkipSeconds(seconds) });
   }, [saveShowSkip]);
 
   const handleSkipOutroChange = React.useCallback((seconds: number) => {
-    saveShowSkip({ skipOutroSeconds: Math.max(0, Math.min(600, Math.round(seconds))) });
+    saveShowSkip({ skipOutroSeconds: clampSkipSeconds(seconds) });
   }, [saveShowSkip]);
 
   const closeSkipDrawer = React.useCallback(() => {
@@ -791,6 +793,7 @@ export function DesktopVideoPlayer({
         currentEpisodeIndex={currentEpisodeIndex}
         isReversed={isReversed}
         onSelect={(index) => onEpisodeSelect?.(index)}
+        onToggleReverse={onToggleReverse}
       />
 
       {/* 换源设置抽屉：全屏时点击换源按钮从右侧唤出 */}
@@ -819,6 +822,8 @@ export function DesktopVideoPlayer({
           onClose={closeSkipDrawer}
           skipIntroSeconds={drawerSkipIntroSeconds}
           skipOutroSeconds={drawerSkipOutroSeconds}
+          currentTime={data.currentTime}
+          duration={data.duration}
           onSkipIntroChange={handleSkipIntroChange}
           onSkipOutroChange={handleSkipOutroChange}
         />

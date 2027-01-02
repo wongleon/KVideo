@@ -28,6 +28,7 @@ interface VideoPlayerProps {
   sources?: SourceInfo[];
   currentSource?: string;
   onSourceChange?: (source: SourceInfo) => void;
+  onToggleReverse?: (reversed: boolean) => void;
   // Expose current time to parent
   externalTimeRef?: React.MutableRefObject<number>;
   // Resolution callback
@@ -50,6 +51,7 @@ export function VideoPlayer({
   sources,
   currentSource,
   onSourceChange,
+  onToggleReverse,
   externalTimeRef,
   onResolutionDetected,
 }: VideoPlayerProps) {
@@ -239,6 +241,7 @@ export function VideoPlayer({
           sources={sources}
           currentSource={currentSource}
           onSourceChange={onSourceChange}
+          onToggleReverse={onToggleReverse}
           onResolutionDetected={onResolutionDetected}
         />
       )}

@@ -3,22 +3,26 @@
 import React from 'react';
 import { Icons } from '@/components/ui/Icon';
 
-/** 跳过时间上限（秒），与更多设置中的跳过时长保持同一范围 */
-const MAX_SKIP_SECONDS = 600;
+/** 跳过时间默认上限（秒） */
+const DEFAULT_MAX_SKIP_SECONDS = 600;
 
 interface SkipSettingsDrawerProps {
     open: boolean;
     onClose: () => void;
     skipIntroSeconds: number;
     skipOutroSeconds: number;
+    /** 当前播放进度（秒），用于一键设置片头/片尾 */
+    currentTime: number;
+    /** 视频总时长（秒） */
+    duration: number;
     onSkipIntroChange: (seconds: number) => void;
     onSkipOutroChange: (seconds: number) => void;
 }
 
-/** 将滑块数值规范化为 0-600 的整数秒 */
-function normalizeSeconds(value: number): number {
+/** 将滑块数值规范化为 0-max 的整数秒 */
+function normalizeSeconds(value: number, max: number): number {
     if (!Number.isFinite(value)) return 0;
-    return Math.min(MAX_SKIP_SECONDS, Math.max(0, Math.round(value)));
+    return Math.min(max, Math.max(0, Math.round(value)));
 }
 
 /**
@@ -30,6 +34,8 @@ export function SkipSettingsDrawer({
     onClose,
     skipIntroSeconds,
     skipOutroSeconds,
+    currentTime,
+    duration,
     onSkipIntroChange,
     onSkipOutroChange,
 }: SkipSettingsDrawerProps) {
@@ -50,8 +56,19 @@ export function SkipSettingsDrawer({
 
     if (!open) return null;
 
-    const introSeconds = normalizeSeconds(skipIntroSeconds);
-    const outroSeconds = normalizeSeconds(skipOutroSeconds);
+    // 滑块范围至少 600 秒，视频更长时按总时长扩展，保证一键设置当前进度不被截断
+    const maxSkipSeconds = Math.max(
+        DEFAULT_MAX_SKIP_SECONDS,
+        Number.isFinite(duration) && duration > 0 ? Math.ceil(duration) : 0
+    );
+    const introSeconds = normalizeSeconds(skipIntroSeconds, maxSkipSeconds);
+    const outroSeconds = normalizeSeconds(skipOutroSeconds, maxSkipSeconds);
+    const hasValidTime = Number.isFinite(currentTime) && currentTime > 0;
+    const hasValidDuration = Number.isFinite(duration) && duration > 0;
+    // 以当前进度为片头：跳过时长 = 当前播放时间
+    const canSetIntroFromCurrent = hasValidTime && hasValidDuration && currentTime < duration;
+    // 以当前进度为片尾：跳过时长 = 剩余时长
+    const canSetOutroFromCurrent = hasValidTime && hasValidDuration && currentTime < duration;
 
     return (
         <div
@@ -113,17 +130,26 @@ export function SkipSettingsDrawer({
                             id="skip-intro-range"
                             type="range"
                             min={0}
-                            max={MAX_SKIP_SECONDS}
+                            max={maxSkipSeconds}
                             step={1}
                             value={introSeconds}
-                            onChange={(e) => onSkipIntroChange(normalizeSeconds(Number(e.target.value)))}
+                            onChange={(e) => onSkipIntroChange(normalizeSeconds(Number(e.target.value), maxSkipSeconds))}
                             className="h-7 w-full cursor-pointer accent-white"
                             aria-label="设置跳过片头时间（秒）"
                         />
                         <div className="flex items-center justify-between text-[11px] text-white/50">
                             <span>0 秒（关闭）</span>
-                            <span>{MAX_SKIP_SECONDS} 秒</span>
+                            <span>{maxSkipSeconds} 秒</span>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => onSkipIntroChange(normalizeSeconds(currentTime, maxSkipSeconds))}
+                            disabled={!canSetIntroFromCurrent}
+                            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-2xl)] border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                        >
+                            <Icons.Target size={14} />
+                            以当前进度为片头
+                        </button>
                     </div>
 
                     <div>
@@ -143,17 +169,26 @@ export function SkipSettingsDrawer({
                             id="skip-outro-range"
                             type="range"
                             min={0}
-                            max={MAX_SKIP_SECONDS}
+                            max={maxSkipSeconds}
                             step={1}
                             value={outroSeconds}
-                            onChange={(e) => onSkipOutroChange(normalizeSeconds(Number(e.target.value)))}
+                            onChange={(e) => onSkipOutroChange(normalizeSeconds(Number(e.target.value), maxSkipSeconds))}
                             className="h-7 w-full cursor-pointer accent-white"
                             aria-label="设置跳过片尾时间（秒）"
                         />
                         <div className="flex items-center justify-between text-[11px] text-white/50">
                             <span>0 秒（关闭）</span>
-                            <span>{MAX_SKIP_SECONDS} 秒</span>
+                            <span>{maxSkipSeconds} 秒</span>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => onSkipOutroChange(normalizeSeconds(duration - currentTime, maxSkipSeconds))}
+                            disabled={!canSetOutroFromCurrent}
+                            className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-2xl)] border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                        >
+                            <Icons.Target size={14} />
+                            以当前进度为片尾
+                        </button>
                     </div>
                 </div>
             </aside>
