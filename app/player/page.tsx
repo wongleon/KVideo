@@ -432,8 +432,9 @@ function PlayerContent() {
       params.set('premium', '1');
     }
     setCurrentSourceId(newSource.source);
-    router.replace(`/player?${params.toString()}`, { scroll: false });
-  }, [currentEpisode, gsKey, groupedSources, isPremium, router, title]);
+    // 换源直接用原生 History API 同步地址参数，避免 RSC 导航请求挂起导致换源无反应
+    window.history.replaceState(null, '', `/player?${params.toString()}`);
+  }, [currentEpisode, gsKey, groupedSources, isPremium, title]);
 
   // Handle auto-next episode
   const handleNextEpisode = useCallback(() => {
